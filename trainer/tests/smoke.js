@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { artp } from "../utils/paths.js";
+import { buildFreezeRows, writeOnce } from "../forecastLedger.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,11 +18,7 @@ process.env.ROTOWIRE_ARTIFACTS_DIR = artifactsDir;
 
 const { runTraining, writeArtifacts, updateHistoricalArtifacts } = await import("../train_multi.js");
 
-// Use realistic team abbreviations so downstream normalization logic that
-// expects 2-4 character codes (see normalizeTeamCode in train_multi.js)
-// succeeds. Single-character placeholders caused the historical artifact
-// builder to bail early, which meant summary/index files were never
-// generated.
+// Keep recognizable team aliases in the scoring fixture.
 const teams = ["NE", "BUF", "KC", "PHI"];
 
 function makeGame(season, week, home, away, homeScore, awayScore) {
@@ -33,6 +30,7 @@ function makeGame(season, week, home, away, homeScore, awayScore) {
     away_team: away,
     home_score: homeScore,
     away_score: awayScore,
+    kickoff_at: `${season}-09-${String(week * 7).padStart(2, "0")}T20:00:00Z`,
     season_type: "REG"
   };
 }
@@ -134,7 +132,7 @@ async function main() {
     const week1 = await runTraining({
       season,
       week: 1,
-      data: { schedules, teamWeekly, teamGame, prevTeamWeekly: [] },
+      data: { schedules, teamWeekly, teamGame, prevTeamWeekly: [], pbp: [], playerWeekly: [], weather: [], injuries: [] },
       options
     });
 
@@ -151,7 +149,7 @@ async function main() {
     const result = await runTraining({
       season,
       week: 3,
-      data: { schedules, teamWeekly, teamGame, prevTeamWeekly: [] },
+      data: { schedules, teamWeekly, teamGame, prevTeamWeekly: [], pbp: [], playerWeekly: [], weather: [], injuries: [] },
       options
     });
 
@@ -170,6 +168,12 @@ async function main() {
 
     result.context = [];
     await writeArtifacts(result);
+    const forecastPath = artp(`predictions_${season}_W03.json`);
+    if (existsSync(forecastPath)) throw new Error("Batch training must not publish historical predictions");
+    const pregameFixtures = schedules.map((g) => g.week === 3 ? { ...g, home_score: null, away_score: null } : g);
+    const frozen = buildFreezeRows({ season, week: 3, rows: result.predictions, schedules: pregameFixtures,
+      cutoff: `${season}-09-20T18:00:00Z`, generatedAt: `${season}-09-20T20:00:00Z`, modelHash: "smoke-model" });
+    if (!frozen || !(await writeOnce(forecastPath, frozen))) throw new Error("Smoke fixture freeze failed");
     await updateHistoricalArtifacts({ season, schedules });
 
     const indexPath = artp(`season_index_${season}.json`);

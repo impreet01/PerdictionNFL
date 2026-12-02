@@ -3,8 +3,9 @@
 // Build Bradley-Terry feature set using nflverse team-week stats.
 // Output one row per game (home-team perspective) with differential features.
 
-import { buildTeamInjuryIndex, getTeamInjurySnapshot } from "./injuryIndex.js";
+import { buildTeamInjuryIndex, getTeamInjurySnapshot, normalizePlayerKey } from "./injuryIndex.js";
 import { normalizeTeam } from "./teamNormalizer.js";
+import { availableBy, finalAvailability, finalScores, isRegularSeason, observationTime, releaseSettled, weekKickoffs } from "./pointInTime.js";
 
 const BT_FEATURES = [
   "diff_total_yards",
@@ -40,24 +41,11 @@ const parsePossession = (value) => {
   return 0;
 };
 
-const finalScores = (g) => {
-  const hs = g.home_score ?? g.home_points ?? g.home_pts;
-  const as = g.away_score ?? g.away_points ?? g.away_pts;
-  if (!Number.isFinite(Number(hs)) || !Number.isFinite(Number(as))) return null;
-  return { hs: Number(hs), as: Number(as) };
-};
-
 const winLabel = (g) => {
   const fs = finalScores(g);
   if (!fs) return null;
   if (fs.hs === fs.as) return null;
   return fs.hs > fs.as ? 1 : 0;
-};
-
-const isReg = (v) => {
-  if (v == null) return true;
-  const s = String(v).trim().toUpperCase();
-  return s === "" || s.startsWith("REG");
 };
 
 const normTeam = (value) => {
@@ -201,10 +189,11 @@ export function buildBTFeatures({
   teamGame = [],
   season,
   prevTeamWeekly,
-  injuries = []
+  injuries = [],
+  observedBy = Infinity
 }) {
   const regSched = (schedules || []).filter(
-    (g) => Number(g.season) === Number(season) && isReg(g.season_type)
+    (g) => Number(g.season) === Number(season) && isRegularSeason(g.season_type ?? g.game_type)
   );
   const weeks = [...new Set(regSched.map((g) => Number(g.week)).filter(Number.isFinite))].sort(
     (a, b) => a - b
@@ -225,7 +214,21 @@ export function buildBTFeatures({
   const prevMap = seedPrevAverages(prevTeamWeekly);
   const rolling = new Map();
   const out = [];
-  const injuryIdx = buildTeamInjuryIndex(injuries || [], season);
+  let settledUpdates = [];
+  const cutoffs = weekKickoffs(regSched, season);
+  const snapshots = new Map();
+  for (const row of injuries ?? []) {
+    const w = Number(row.week);
+    const team = normTeam(row.team || row.team_abbr || row.recent_team || row.club_code);
+    const player = normalizePlayerKey(row);
+    if (!team || !player || Number(row.season) !== Number(season) ||
+        !availableBy(row, Math.min(cutoffs.get(w) - 1, observedBy))) continue;
+    const key = `${w}:${team}:${player}`;
+    if (!snapshots.has(key) || observationTime(row) > observationTime(snapshots.get(key))) {
+      snapshots.set(key, { ...row, team });
+    }
+  }
+  const injuryIdx = buildTeamInjuryIndex([...snapshots.values()], season);
 
   for (const team of new Set(regSched.flatMap((g) => [normTeam(g.home_team), normTeam(g.away_team)]).filter(Boolean))) {
     rolling.set(team, {
@@ -243,6 +246,8 @@ export function buildBTFeatures({
   for (const W of weeks) {
     const games = regSched.filter((g) => Number(g.week) === W);
     if (!games.length) continue;
+    const opener = cutoffs.get(W);
+    settledUpdates = releaseSettled(settledUpdates, Math.min(observedBy, Number.isFinite(opener) ? opener - 1 : Infinity));
 
     for (const g of games) {
       const home = normTeam(g.home_team);
@@ -285,11 +290,11 @@ export function buildBTFeatures({
       const aBlend = blend(aAvg, aPrev, W);
 
       const hEloPre = num(
-        g.elo1_pre ?? g.elo1_post ?? g.elo1 ?? g.elo ?? g.elo_prob1 ?? g.elo_home ?? 1500,
+        g.elo1_pre ?? 1500,
         1500
       );
       const aEloPre = num(
-        g.elo2_pre ?? g.elo2_post ?? g.elo2 ?? g.elo ?? g.elo_prob2 ?? g.elo_away ?? 1500,
+        g.elo2_pre ?? 1500,
         1500
       );
 
@@ -327,6 +332,7 @@ export function buildBTFeatures({
         away_team: away,
         features,
         label_win: label,
+        result_available_ms: finalAvailability(g),
         home_context: {
           ...hBlend,
           elo_pre: hEloPre,
@@ -345,30 +351,14 @@ export function buildBTFeatures({
         away_actual: { ...aActual, r_ratio: aActual.total_yards ? aActual.pass_yards / aActual.total_yards : 0 }
       });
 
-      // update rolling + history with actual stats after emitting row (so next week sees them)
-      const hRoll = rolling.get(home);
-      if (hRoll) {
-        hRoll.games += 1;
-        hRoll.total_yards += hActual.total_yards;
-        hRoll.penalty_yards += hActual.penalty_yards;
-        hRoll.turnovers += hActual.turnovers;
-        hRoll.possession_seconds += hActual.possession_seconds;
-        hRoll.pass_yards += hActual.pass_yards;
-        hRoll.sacks += hActual.sacks;
-        hRoll.offensive_plays += hActual.offensive_plays;
-      }
-      const aRoll = rolling.get(away);
-      if (aRoll) {
-        aRoll.games += 1;
-        aRoll.total_yards += aActual.total_yards;
-        aRoll.penalty_yards += aActual.penalty_yards;
-        aRoll.turnovers += aActual.turnovers;
-        aRoll.possession_seconds += aActual.possession_seconds;
-        aRoll.pass_yards += aActual.pass_yards;
-        aRoll.sacks += aActual.sacks;
-        aRoll.offensive_plays += aActual.offensive_plays;
-      }
-
+      if (finalScores(g)) settledUpdates.push({ at: finalAvailability(g), apply() {
+        for (const [team, actual] of [[home, hActual], [away, aActual]]) {
+          const roll = rolling.get(team);
+          roll.games += 1;
+          for (const key of ["total_yards", "penalty_yards", "turnovers", "possession_seconds",
+            "pass_yards", "sacks", "offensive_plays"]) roll[key] += actual[key];
+        }
+      } });
     }
   }
 

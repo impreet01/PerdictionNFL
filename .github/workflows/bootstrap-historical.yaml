@@ -16,7 +16,7 @@ on:
         required: false
         default: '2025'
       force_regenerate:
-        description: 'Force regenerate predictions even if artifacts exist'
+        description: 'Regenerate historical training diagnostics without replacing frozen predictions'
         required: false
         type: boolean
         default: false
@@ -25,6 +25,10 @@ env:
   ARTIFACTS_DIR: ${{ vars.ARTIFACTS_DIR || 'artifacts' }}
   NODE_VERSION: 20.x
   LOG_LEVEL: info
+
+concurrency:
+  group: nfl-artifact-writers
+  cancel-in-progress: false
 
 jobs:
   # Job 1: Determine which seasons need training

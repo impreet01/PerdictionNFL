@@ -256,8 +256,8 @@ function round3(x){ return Math.round(Number(x)*1000)/1000; }
     };
   });
 
-  const predPath = `${ART_DIR}/predictions_${TARGET_SEASON}_W${String(TARGET_WEEK).padStart(2,"0")}.json`;
-  const modelPath = `${ART_DIR}/model_${TARGET_SEASON}_W${String(TARGET_WEEK).padStart(2,"0")}.json`;
+  const predPath = `${ART_DIR}/legacy_candidate_predictions_${TARGET_SEASON}_W${String(TARGET_WEEK).padStart(2,"0")}.json`;
+  const modelPath = `${ART_DIR}/legacy_candidate_model_${TARGET_SEASON}_W${String(TARGET_WEEK).padStart(2,"0")}.json`;
   writeFileSync(predPath, JSON.stringify(results, null, 2));
   writeFileSync(modelPath, JSON.stringify({
     season: TARGET_SEASON,

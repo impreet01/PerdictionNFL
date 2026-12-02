@@ -16,6 +16,7 @@ function makeGame(season, week, home, away) {
     away_team: away,
     game_id: `${season}-${week}-${home}-${away}`,
     game_date: `${season}-09-01`,
+    kickoff_at: `${season}-09-01T20:00:00Z`,
     roof: "outdoor"
   };
 }

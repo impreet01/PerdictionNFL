@@ -78,6 +78,54 @@ function detectDegenerate(labels, probs) {
   return false;
 }
 
+// The audited trainer has a dedicated, later calibration sample. Fit a
+// regularized monotone logit slope and intercept on that sample only.
+function fitForwardCalibration(probs, labels) {
+  if (labels.length < 30 || detectDegenerate(labels, probs) || probs.length !== labels.length) {
+    return { meta: { type: "identity", source: "insufficient_forward_calibration", n: labels.length }, apply: safeProb };
+  }
+  const logit = (p) => {
+    const q = Math.min(0.999, Math.max(0.001, safeProb(p)));
+    return Math.log(q / (1 - q));
+  };
+  const xs = probs.map(logit);
+  const sigmoid = (z) => 1 / (1 + Math.exp(-z));
+  const lambda = 0.01;
+  const loss = (a, b) =>
+    xs.reduce((sum, x, i) => {
+      const z = a * x + b;
+      return sum + Math.max(0, z) + Math.log1p(Math.exp(-Math.abs(z))) - labels[i] * z;
+    }, 0) / xs.length + lambda * ((a - 1) ** 2 + b ** 2) / 2;
+  let slope = 1;
+  let beta = 0;
+  for (let i = 0; i < 120; i++) {
+    let da = lambda * (slope - 1);
+    let db = lambda * beta;
+    for (let j = 0; j < xs.length; j++) {
+      const residual = (sigmoid(slope * xs[j] + beta) - labels[j]) / xs.length;
+      da += residual * xs[j];
+      db += residual;
+    }
+    const current = loss(slope, beta);
+    let improved = false;
+    for (let step = 1; step >= 1e-5; step /= 2) {
+      const a = Math.min(4, Math.max(0, slope - step * da));
+      const b = beta - step * db;
+      if (loss(a, b) < current - 1e-10) {
+        slope = a;
+        beta = b;
+        improved = true;
+        break;
+      }
+    }
+    if (!improved) break;
+  }
+  return {
+    meta: { type: "platt", source: "forward_calibration", slope, beta, n: labels.length },
+    apply: (p) => sigmoid(slope * logit(p) + beta)
+  };
+}
+
 function isotonicFit(probs, labels) {
   if (!Array.isArray(probs) || probs.length !== labels.length || !probs.length) {
     return null;
@@ -194,7 +242,8 @@ function applyLeaguePrior(prob, calibrator) {
   return safeProb(lambda * p + (1 - lambda) * mean);
 }
 
-export async function resolveCalibration({ probs, labels, season, week }) {
+export async function resolveCalibration({ probs, labels, season, week, allowPrior = true }) {
+  if (!allowPrior) return fitForwardCalibration(probs, labels);
   const degenerate = detectDegenerate(labels, probs);
   if (!degenerate) {
     const cal = plattCalibrate(probs, labels);

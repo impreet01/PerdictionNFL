@@ -8,8 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, "../..");
 const fixturePath = path.join(repoRoot, "trainer", "tests", "mocks", "stateFixture.js");
+const fetchFixture = path.join(repoRoot, "trainer", "tests", "mocks", "offlineFetch.js");
 const artifactsDir = path.join(repoRoot, ".test_artifacts", `promotion-${process.pid}-${Date.now()}`);
-const sampleArtifactsDir = path.join(repoRoot, "artifacts");
 
 const originalEnv = {
   ARTIFACTS_DIR: process.env.ARTIFACTS_DIR,
@@ -18,25 +18,10 @@ const originalEnv = {
 
 const baseEnv = { ARTIFACTS_DIR: artifactsDir, ROTOWIRE_ARTIFACTS_DIR: artifactsDir };
 
-const EXCLUDED_SEED_FILES = new Set(["historical_bootstrap.tgz"]);
-const EXCLUDED_SEED_EXTENSIONS = new Set([".tgz"]);
-
-function shouldExcludeSeedFile(source) {
-  const baseName = path.basename(source);
-  if (EXCLUDED_SEED_FILES.has(baseName)) {
-    return true;
-  }
-  const extension = path.extname(baseName);
-  return EXCLUDED_SEED_EXTENSIONS.has(extension);
-}
-
+// This suite exercises promotion and missing seeds against a controlled store.
 function seedArtifacts() {
   fs.rmSync(artifactsDir, { recursive: true, force: true });
   fs.mkdirSync(artifactsDir, { recursive: true });
-  fs.cpSync(sampleArtifactsDir, artifactsDir, {
-    recursive: true,
-    filter: (source) => !shouldExcludeSeedFile(source)
-  });
 }
 
 seedArtifacts();
@@ -104,7 +89,7 @@ function cleanup() {
       env: {
         BATCH_START: "2024",
         BATCH_END: "2025",
-        NODE_OPTIONS: `--import=${fixturePath}`
+        NODE_OPTIONS: `--import=${fixturePath} --import=${fetchFixture}`
       }
     });
 
@@ -115,7 +100,7 @@ function cleanup() {
         MAX_WORKERS: "1",
         SEASON: "2025",
         WEEK: "1",
-        NODE_OPTIONS: `--import=${fixturePath}`
+        NODE_OPTIONS: `--import=${fixturePath} --import=${fetchFixture}`
       }
     });
 
@@ -176,7 +161,7 @@ function cleanup() {
       env: {
         BATCH_START: "2024",
         BATCH_END: "2025",
-        NODE_OPTIONS: `--import=${fixturePath}`
+        NODE_OPTIONS: `--import=${fixturePath} --import=${fetchFixture}`
       }
     });
 
@@ -198,7 +183,7 @@ function cleanup() {
         MAX_WORKERS: "1",
         SEASON: "2025",
         WEEK: "1",
-        NODE_OPTIONS: `--import=${fixturePath}`
+        NODE_OPTIONS: `--import=${fixturePath} --import=${fetchFixture}`
       },
       encoding: "utf8"
     });

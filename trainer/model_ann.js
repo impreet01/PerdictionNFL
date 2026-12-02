@@ -145,7 +145,7 @@ function resolveDropout(rate, idx, fallback) {
   return Number.isFinite(rate) ? rate : fallback;
 }
 
-function forward(network, x, { training = false } = {}) {
+function forward(network, x, { training = false, rng } = {}) {
   const { weights, biases } = network;
   const activations = [x];
   const zs = [];
@@ -168,7 +168,7 @@ function forward(network, x, { training = false } = {}) {
     const dropoutRate = resolveDropout(network.dropoutRates, l, 0);
     if (training && Number.isFinite(dropoutRate) && dropoutRate > 0 && dropoutRate < 1) {
       const keepProb = 1 - dropoutRate;
-      const mask = a.map(() => (Math.random() < keepProb ? 1 / keepProb : 0));
+      const mask = a.map(() => (rng() < keepProb ? 1 / keepProb : 0));
       a = a.map((val, idx) => val * mask[idx]);
       dropoutMasks.push(mask);
     } else {
@@ -375,7 +375,7 @@ function trainSingleNetwork(
       };
       for (let idx = start; idx < end; idx++) {
         const rowIdx = indices[idx];
-        const cache = forward(net, Xtrain[rowIdx], { training: true });
+        const cache = forward(net, Xtrain[rowIdx], { training: true, rng });
         const g = backward(net, cache, ytrain[rowIdx]);
         for (let l = 0; l < grads.gradW.length; l++) {
           for (let r = 0; r < grads.gradW[l].length; r++) {

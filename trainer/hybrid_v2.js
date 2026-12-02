@@ -133,32 +133,6 @@ function hasExistingCalibration(model, predictions) {
   return predictionsAlreadyCalibrated(predictions);
 }
 
-function applyCalibrationToModel({ model, weights, beta, intercept, modelFileName }) {
-  model.ensemble = model.ensemble || {};
-  model.ensemble.blend_weights = weights;
-  model.ensemble.weights = weights;
-  model.ensemble.calibration_beta = beta;
-  model.ensemble.calibration_intercept = intercept;
-  fs.writeFileSync(path.join(ARTIFACTS_DIR, modelFileName), JSON.stringify(model, null, 2));
-}
-
-function applyCalibrationToPredictions({ predictions, beta, intercept, predictionsFileName }) {
-  const calibratedPredictions = applyHybridV2(predictions, beta, intercept);
-  fs.writeFileSync(
-    path.join(ARTIFACTS_DIR, predictionsFileName),
-    JSON.stringify(calibratedPredictions, null, 2)
-  );
-  return calibratedPredictions;
-}
-
-function persistCalibrationArtifacts({ season, week, beta, intercept, weights, modelFileName, predictionsFileName }) {
-  persistCalibrationHistory({ season, week, beta, intercept, weights });
-  console.table({ season, week, beta, intercept, ...weights });
-  console.log(
-    `Hybrid v2 calibration complete for season ${season} week ${week} → updated ${modelFileName}, ${predictionsFileName}`
-  );
-}
-
 function collectCalibrationSamples({ season, week }) {
   const x = [];
   const y = [];
@@ -246,27 +220,6 @@ function applyHybridV2(predictions, beta, intercept) {
   return predictions;
 }
 
-function persistCalibrationHistory({ season, week, beta, intercept, weights }) {
-  const record = {
-    week,
-    beta,
-    intercept,
-    logistic: weights.logistic,
-    tree: weights.tree,
-    bt: weights.bt,
-    ann: weights.ann,
-    timestamp: new Date().toISOString()
-  };
-  const header = Object.keys(record).join(",");
-  const row = Object.values(record)
-    .map((value) => (typeof value === "number" ? value.toString() : value))
-    .join(",");
-  const csvPath = path.join(ARTIFACTS_DIR, `calibration_history_${season}.csv`);
-  const needsHeader = !fs.existsSync(csvPath);
-  const contents = `${needsHeader ? `${header}\n` : ""}${row}\n`;
-  fs.appendFileSync(csvPath, contents, "utf8");
-}
-
 function discoverSeasonWeekPairs() {
   if (!fs.existsSync(ARTIFACTS_DIR)) {
     return [];
@@ -346,15 +299,13 @@ export function runHybridV2(season, week, options = {}) {
   const weights = deriveBlendWeights({ season, week, model });
   const { beta, intercept } = fitCalibration({ season, week });
 
-  applyCalibrationToModel({ model, weights, beta, intercept, modelFileName });
-  const calibratedPredictions = applyCalibrationToPredictions({
-    predictions,
-    beta,
-    intercept,
-    predictionsFileName
-  });
-
-  persistCalibrationArtifacts({ season, week, beta, intercept, weights, modelFileName, predictionsFileName });
+  // Experimental diagnostic only. Never change the scored forecast or the model that produced it.
+  const output = buildFileName("hybrid_candidate", season, week);
+  fs.writeFileSync(path.join(ARTIFACTS_DIR, output), JSON.stringify({
+    evaluation_eligible: false, season, week, beta, intercept, weights,
+    source_predictions: predictionsFileName, source_model: modelFileName,
+    predictions: applyHybridV2(predictions, beta, intercept)
+  }, null, 2));
 
   if (updateState) {
     const state = providedState ?? loadTrainingState();

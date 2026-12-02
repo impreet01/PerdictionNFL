@@ -39,7 +39,7 @@ import { isStrictBatch, getStrictBounds, clampSeasonsToStrictBounds } from "./li
 import { DecisionTreeClassifier as CART } from "ml-cart";
 import { Matrix, SVD } from "ml-matrix";
 import { logLoss, brier, accuracy, aucRoc, calibrationBins } from "./metrics.js";
-import { buildSeasonDB, attachAdvWeeklyDiff, resolveSeasonList } from "./databases.js";
+import { resolveSeasonList } from "./databases.js";
 import {
   loadTrainingState,
   saveTrainingState,
@@ -51,7 +51,7 @@ import {
   CURRENT_BOOTSTRAP_REVISION
 } from "./trainingState.js";
 import { ensureTrainingStateCurrent } from "./bootstrapState.js";
-import { loadLogisticWarmStart, shouldRetrain } from "./modelWarmStart.js";
+import { shouldRetrain } from "./modelWarmStart.js";
 import { validateArtifact } from "./schemaValidator.js";
 import { promote } from "./promotePreviousSeason.js";
 import { resolveCalibration, hashCalibrationMeta } from "./calibrate.js";
@@ -63,6 +63,9 @@ import {
 } from "./stateBuilder.js";
 import { artp, artifactsRoot } from "./utils/paths.js";
 import { cachePromise } from "./utils/cache.js";
+import { forwardFolds, validationRoles } from "./forwardValidation.js";
+import { isRegularSeason, weekKickoffs } from "./pointInTime.js";
+import { buildFreezeRows, gradeWeek, PROB_MODELS, saveCandidate, writeOnce } from "./forecastLedger.js";
 import {
   chunkLabel,
   chunkMetadataPath,
@@ -190,7 +193,6 @@ const DEFAULT_MAX_TRAIN_SEASONS = process.env.CI ? 4 : Number.POSITIVE_INFINITY;
 const INJURY_DATA_MIN_SEASON = 2009;
 const NEXTGEN_DATA_MIN_SEASON = 2016;
 
-const seasonDbCache = new Map();
 const seasonDataCache = new Map();
 
 // normaliseSeason now imported from ./utils/chunks.js
@@ -378,9 +380,7 @@ function chunkSeasonListLocal(seasons, size = DEFAULT_CHUNK_SPAN) {
 // cachePromise now imported from ./utils/cache.js
 // createLimiter imported from ./utils/cache.js but using local version with MAX_WORKERS logic
 
-async function getSeasonDB(season) {
-  return cachePromise(seasonDbCache, season, () => buildSeasonDB(season));
-}
+
 
 function createLimiterWithWorkerLimit(maxConcurrent) {
   const requested = Number.isFinite(maxConcurrent) && maxConcurrent > 0 ? Math.floor(maxConcurrent) : 1;
@@ -609,30 +609,6 @@ function loadModelParamsFile() {
   }
 }
 
-function deepMerge(target, source) {
-  if (typeof target !== "object" || target === null) return source;
-  if (typeof source !== "object" || source === null) return target;
-  const out = Array.isArray(target) ? target.slice() : { ...target };
-  for (const [key, value] of Object.entries(source)) {
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      out[key] = deepMerge(out[key] ?? {}, value);
-    } else {
-      out[key] = value;
-    }
-  }
-  return out;
-}
-
-async function persistModelParams(updates = {}) {
-  const current = loadModelParamsFile();
-  const merged = deepMerge(current, updates);
-  try {
-  await fsp.writeFile(MODEL_PARAMS_PATH, JSON.stringify(merged, null, JSON_SPACE));
-  } catch (err) {
-    console.warn(`[train] unable to persist model params: ${err?.message || err}`);
-  }
-}
-
 const toFiniteNumber = (value, fallback = 0.5) => {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
@@ -835,114 +811,13 @@ function laplaceAlpha(n) {
 
 function computeFeatureHash(features, extra = {}) {
   const payload = {
-    version: 1,
+    version: 2,
     features: Array.isArray(features) ? [...features] : [],
     extra
   };
   const hash = crypto.createHash("sha1");
   hash.update(JSON.stringify(payload));
   return hash.digest("hex");
-}
-
-function kfoldIndices(n, k) {
-  if (n <= 1) return [[...Array(n).keys()]];
-  const folds = Array.from({ length: k }, () => []);
-  for (let i = 0; i < n; i++) {
-    folds[i % k].push(i);
-  }
-  return folds;
-}
-
-const ANN_EPOCH_OPTIONS = [100, 200, 300, 400, 500];
-const ANN_DROPOUT_OPTIONS = [0.2, 0.35, 0.5];
-const BT_LR_OPTIONS = [1e-3, 2.5e-3, 5e-3, 1e-2];
-const BT_L2_OPTIONS = [1e-5, 5e-5, 1e-4, 1e-3];
-
-async function tuneAnnHyperparams(trainStd, labels, folds, options = {}) {
-  if (CI_FAST) return null;
-  if (!Array.isArray(folds) || !folds.length || !trainStd?.length) return null;
-  const seeds = Math.max(2, Math.min(options.annSeeds ?? 5, 5));
-  let best = null;
-  for (const epochs of ANN_EPOCH_OPTIONS) {
-    for (const dropout of ANN_DROPOUT_OPTIONS) {
-      const losses = [];
-      for (const valIdx of folds) {
-        const trainIdx = new Set(Array.from({ length: trainStd.length }, (_, i) => i).filter((i) => !valIdx.includes(i)));
-        const Xtr = [];
-        const ytr = [];
-        const Xva = [];
-        const yva = [];
-        for (let i = 0; i < trainStd.length; i++) {
-          if (trainIdx.has(i)) {
-            Xtr.push(trainStd[i]);
-            ytr.push(labels[i]);
-          } else {
-            Xva.push(trainStd[i]);
-            yva.push(labels[i]);
-          }
-        }
-        if (!Xtr.length || !Xva.length) continue;
-        const model = trainANNCommittee(Xtr, ytr, {
-          seeds: Math.min(seeds, 3),
-          maxEpochs: epochs,
-          dropout,
-          lr: 1e-3,
-          patience: 8,
-          batchSize: options.annBatchSize ?? 32,
-          l2: options.annL2 ?? 1e-4,
-          timeLimitMs: options.annTuningTimeLimit ?? 20000,
-          architecture: options.annArchitecture
-        });
-        const preds = predictANNCommittee(model, Xva);
-        const loss = logLoss(yva, preds);
-        if (Number.isFinite(loss)) losses.push(loss);
-      }
-      if (!losses.length) continue;
-      const avg = losses.reduce((a, b) => a + b, 0) / losses.length;
-      if (!best || avg < best.loss) {
-        best = { loss: avg, epochs, dropout };
-      }
-    }
-  }
-  if (best) {
-    await persistModelParams({ ann: { maxEpochs: best.epochs, dropout: best.dropout } });
-  }
-  return best;
-}
-
-async function tuneBTHyperparams(btTrainRows, folds, baseSteps) {
-  if (CI_FAST) return null;
-  if (!Array.isArray(folds) || !folds.length || !btTrainRows?.length) return null;
-  let best = null;
-  for (const lr of BT_LR_OPTIONS) {
-    for (const l2 of BT_L2_OPTIONS) {
-      const losses = [];
-      for (const valIdx of folds) {
-        const trainIdx = new Set(Array.from({ length: btTrainRows.length }, (_, i) => i).filter((i) => !valIdx.includes(i)));
-        const trainSubset = [];
-        const valSubset = [];
-        for (let i = 0; i < btTrainRows.length; i++) {
-          if (trainIdx.has(i)) trainSubset.push(btTrainRows[i]);
-          else valSubset.push(btTrainRows[i]);
-        }
-        if (!trainSubset.length || !valSubset.length) continue;
-        const model = trainBTModel(trainSubset, { steps: baseSteps, lr, l2 });
-        const preds = predictBTDeterministic(model, valSubset).map((p) => safeProb(p?.prob));
-        const labels = valSubset.map((r) => Number(r.label_win));
-        const loss = logLoss(labels, preds);
-        if (Number.isFinite(loss)) losses.push(loss);
-      }
-      if (!losses.length) continue;
-      const avg = losses.reduce((a, b) => a + b, 0) / losses.length;
-      if (!best || avg < best.loss) {
-        best = { loss: avg, lr, l2 };
-      }
-    }
-  }
-  if (best) {
-    await persistModelParams({ bt: { gd: { learningRate: best.lr, l2: best.l2 } } });
-  }
-  return best;
 }
 
 function enumerateWeights(step = 0.05) {
@@ -1237,30 +1112,6 @@ const resolveTeamCode = (primary, fallback, gameId, role) => {
   return "UNK";
 };
 
-const isRegularSeason = (value) => {
-  if (value == null) return true;
-  const str = String(value).trim().toUpperCase();
-  return str === "" || str.startsWith("REG");
-};
-
-const scheduleGameId = (season, week, home, away) =>
-  `${season}-W${String(week).padStart(2, "0")}-${home}-${away}`;
-
-const parseScore = (value) => {
-  if (value == null) return null;
-  const str = String(value).trim();
-  if (!str) return null;
-  const num = Number(str);
-  return Number.isFinite(num) ? num : null;
-};
-
-const scheduleScores = (game) => {
-  const hs = parseScore(game.home_score ?? game.home_points ?? game.home_pts);
-  const as = parseScore(game.away_score ?? game.away_points ?? game.away_pts);
-  if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
-  return { hs, as };
-};
-
 const metricBlock = (actuals, preds) => ({
   logloss: logLoss(actuals, preds),
   brier: brier(actuals, preds),
@@ -1289,11 +1140,7 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const availability = data.availability && typeof data.availability === "object"
     ? data.availability
     : {};
-  const defaultSkipSeasonDB =
-    resolvedSeason < NEXTGEN_DATA_MIN_SEASON || availability.nextGen === false;
-  const skipSeasonDB =
-    options.skipSeasonDB != null ? Boolean(options.skipSeasonDB) : defaultSkipSeasonDB;
-  const DB = skipSeasonDB ? null : await getSeasonDB(resolvedSeason);
+  const observedBy = options.observedBy ?? Date.now();
 
   const historicalFeatureRows = Array.isArray(options?.historical?.featureRows)
     ? options.historical.featureRows
@@ -1387,7 +1234,8 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     pbp: pbpData,
     playerWeekly,
     weather: weatherRows,
-    injuries: injuryRows
+    injuries: injuryRows,
+    observedBy
   });
 
   // --- Apply enhanced features if enabled ---
@@ -1430,38 +1278,21 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     schedules,
     season: resolvedSeason,
     prevTeamWeekly,
-    injuries: injuryRows
+    injuries: injuryRows,
+    observedBy
   });
 
-  // --- Enrich feature rows with PFR advanced weekly differentials ---
-  if (DB) {
-    for (const r of featureRows) {
-      // r.team is home team for home=1 rows in your pipeline
-      if (r.home === 1) {
-        attachAdvWeeklyDiff(DB, r, r.week, r.team, r.opponent);
-      } else {
-        // away rows exist in featureRows too; safe to enrich anyway:
-        attachAdvWeeklyDiff(DB, r, r.week, r.opponent, r.team);
-      }
-    }
-  }
-
-  // Determine the final FEATS list (union of base + discovered diff_*):
+  // Same-week PFR tables do not have availability timestamps. Leave them out
+  // until the source can supply versioned pregame snapshots.
   const FEATS_ENR = expandFeats(FEATS_BASE, featureRows.concat(historicalFeatureRows));
 
-  const warmStart = await loadLogisticWarmStart({ season: resolvedSeason, week: resolvedWeek, features: FEATS_ENR });
-  if (warmStart?.meta) {
-    const { season: srcSeason, week: srcWeek, matchedFeatures, totalFeatures } = warmStart.meta;
-    const paddedWeek = String(srcWeek).padStart(2, "0");
-    console.log(
-      `[train] Warm-starting logistic regression from season ${srcSeason} week ${paddedWeek} (${matchedFeatures}/${totalFeatures} features aligned).`
-    );
-  }
-
+  const targetOpener = weekKickoffs(schedules, resolvedSeason).get(resolvedWeek);
+  const trainingCutoff = Math.min(observedBy, Number.isFinite(targetOpener) ? targetOpener - 1 : Infinity);
+  const resultKnown = (r) => (r.result_available_ms ?? -Infinity) <= trainingCutoff;
   const btTrainRowsRaw = btRows.filter(
-    (r) => r.season === resolvedSeason && r.week < resolvedWeek && (r.label_win === 0 || r.label_win === 1)
+    (r) => r.season === resolvedSeason && r.week < resolvedWeek && resultKnown(r) && (r.label_win === 0 || r.label_win === 1)
   );
-  const historicalBtTrainRows = historicalBTRows.filter((r) => r.label_win === 0 || r.label_win === 1);
+  const historicalBtTrainRows = historicalBTRows.filter((r) => r.season < resolvedSeason && resultKnown(r) && (r.label_win === 0 || r.label_win === 1));
   const btTestRowsRaw = btRows.filter((r) => r.season === resolvedSeason && r.week === resolvedWeek);
 
   const btTrainMap = new Map(btTrainRowsRaw.map((r) => [r.game_id, r]));
@@ -1470,10 +1301,10 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const historicalBtTrainMap = new Map(historicalBtTrainRows.map((r) => [r.game_id, r]));
 
   const trainRowsRaw = featureRows.filter(
-    (r) => r.season === resolvedSeason && r.week < resolvedWeek && r.home === 1 && (r.win === 0 || r.win === 1)
+    (r) => r.season === resolvedSeason && r.week < resolvedWeek && resultKnown(r) && r.home === 1 && (r.win === 0 || r.win === 1)
   );
   const historicalTrainRowsRaw = historicalFeatureRows.filter(
-    (r) => r.home === 1 && (r.win === 0 || r.win === 1)
+    (r) => r.season < resolvedSeason && resultKnown(r) && r.home === 1 && (r.win === 0 || r.win === 1)
   );
   const testRowsRaw = featureRows.filter(
     (r) => r.season === resolvedSeason && r.week === resolvedWeek && r.home === 1
@@ -1502,15 +1333,16 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const btTestRows = testGames.map((g) => g.bt);
 
   const featureHash = computeFeatureHash(FEATS_ENR, {
-    trainCount: trainRowsRaw.length + historicalTrainRowsRaw.length,
-    testCount: testRowsRaw.length
+    training: trainRows.map((r) => [makeGameId(r), r.win, ...FEATS_ENR.map((k) => r[k])]),
+    trainingBT: btTrainRows.map((r) => [r.game_id, r.label_win, r.features, r.home_actual, r.away_actual]),
+    target: testRows.map((r) => [makeGameId(r), ...FEATS_ENR.map((k) => r[k])]),
+    targetBT: btTestRows.map((r) => [r.game_id, r.features])
   });
-  const retrainRequired = await shouldRetrain({
+  if (!options.force && !(await shouldRetrain({
     season: resolvedSeason,
     week: resolvedWeek,
     featureHash
-  });
-  if (!retrainRequired) {
+  }))) {
     return {
       season: resolvedSeason,
       week: resolvedWeek,
@@ -1529,26 +1361,25 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const trainStd = applyScaler(trainMatrix, scaler);
 
   const nTrain = trainRows.length;
-  let folds = [];
+  const folds = forwardFolds(trainRows, Math.min(5, ANN_CONFIG.kfold ?? 5));
+  const roles = validationRoles(folds);
   let oofLogit = [];
   let oofTree = [];
-  if (nTrain >= 2) {
-    const baseK = Math.min(5, Math.max(2, Math.floor(nTrain / 6)));
-    const k = Math.min(baseK, ANN_CONFIG.kfold ?? baseK);
-    folds = kfoldIndices(nTrain, k);
+  if (folds.length) {
     oofLogit = new Array(nTrain).fill(0.5);
     oofTree = new Array(nTrain).fill(0.5);
-    for (const valIdx of folds) {
-      const trainIdx = new Set(Array.from({ length: nTrain }, (_, i) => i).filter((i) => !valIdx.includes(i)));
+    for (const { training, validation: valIdx } of folds) {
+      const trainSet = new Set(training);
+      const valSet = new Set(valIdx);
       const Xtr = [];
       const ytr = [];
       const Xva = [];
       const iva = [];
       for (let i = 0; i < nTrain; i++) {
-        if (trainIdx.has(i)) {
+        if (trainSet.has(i)) {
           Xtr.push(trainMatrix[i]);
           ytr.push(labels[i]);
-        } else {
+        } else if (valSet.has(i)) {
           Xva.push(trainMatrix[i]);
           iva.push(i);
         }
@@ -1560,8 +1391,7 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
         steps: FAST_MODE ? 900 : 2500,
         lr: FAST_MODE ? 3e-3 : 4e-3,
         l2: 2e-4,
-        featureLength: FEATS_ENR.length,
-        init: warmStart ? { w: warmStart.w, b: warmStart.b } : undefined
+        featureLength: FEATS_ENR.length
       });
       const params = chooseTreeParams(XtrS.length);
       const cart = new CART({ maxDepth: params.depth, minNumSamples: params.minSamples, gainFunction: "gini" });
@@ -1582,17 +1412,8 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const modelParamsFile = loadModelParamsFile();
   const annEpochFallback =
     options.annMaxEpochs ?? modelParamsFile?.ann?.maxEpochs ?? Number(process.env.ANN_MAX_EPOCHS ?? 250);
-  const annTuning = CI_FAST
-    ? null
-    : await tuneAnnHyperparams(trainStd, labels, folds, {
-        annSeeds: options.annCvSeeds ?? options.annSeeds,
-        annBatchSize: modelParamsFile?.ann?.batchSize ?? 32,
-        annL2: options.annL2,
-        annArchitecture: options.annArchitecture
-      });
-  const tunedAnnEpochs = annTuning?.epochs ?? annEpochFallback;
-  const tunedAnnDropout =
-    annTuning?.dropout ?? options.annDropout ?? modelParamsFile?.ann?.dropout ?? 0.3;
+  const tunedAnnEpochs = annEpochFallback;
+  const tunedAnnDropout = options.annDropout ?? modelParamsFile?.ann?.dropout ?? 0.3;
 
   const annMaxEpochs = Math.min(tunedAnnEpochs, ANN_CONFIG.maxEpochs ?? tunedAnnEpochs);
   const annSeedsConfigured = options.annSeeds ?? ANN_CONFIG.seeds ?? 5;
@@ -1613,21 +1434,20 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   const btStepsBase = CI_FAST
     ? Math.min(btStepsConfigured, Number(process.env.CI_FAST_BT_STEPS ?? 1200))
     : btStepsConfigured;
-  const btTuning = await tuneBTHyperparams(btTrainRows, folds, btStepsBase);
-  const tunedBtLr = btTuning?.lr ?? options.btLearningRate ?? modelParamsFile?.bt?.gd?.learningRate ?? 5e-3;
-  const tunedBtL2 = btTuning?.l2 ?? options.btL2 ?? modelParamsFile?.bt?.gd?.l2 ?? 1e-4;
+  const tunedBtLr = options.btLearningRate ?? modelParamsFile?.bt?.gd?.learningRate ?? 5e-3;
+  const tunedBtL2 = options.btL2 ?? modelParamsFile?.bt?.gd?.l2 ?? 1e-4;
 
   // --- BEGIN: robust ANN OOF ---
   const annOOF = new Array(nTrain).fill(0.5);
 
-  if (nTrain >= 2) {
-    const foldSets = folds.length ? folds : [Array.from({ length: nTrain }, (_, i) => i)];
-    for (const valIdx of foldSets) {
-      const trainIdx = new Set(Array.from({ length: nTrain }, (_, i) => i).filter((i) => !valIdx.includes(i)));
+  if (folds.length) {
+    for (const { training, validation: valIdx } of folds) {
+      const trainSet = new Set(training);
+      const valSet = new Set(valIdx);
       const Xtr = [], ytr = [], Xva = [], iva = [];
       for (let i = 0; i < nTrain; i++) {
-        if (trainIdx.has(i)) { Xtr.push(trainMatrix[i]); ytr.push(labels[i]); }
-        else { Xva.push(trainMatrix[i]); iva.push(i); }
+        if (trainSet.has(i)) { Xtr.push(trainMatrix[i]); ytr.push(labels[i]); }
+        else if (valSet.has(i)) { Xva.push(trainMatrix[i]); iva.push(i); }
       }
       // per-fold scaler
       const scalerFold = fitScaler(Xtr.length ? Xtr : [new Array(FEATS_ENR.length).fill(0)]);
@@ -1652,16 +1472,16 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   // --- END: robust ANN OOF ---
 
   const btOOF = new Array(nTrain).fill(0.5);
-  if (btTrainRows.length && nTrain) {
-    const foldSets = folds.length ? folds : [Array.from({ length: nTrain }, (_, i) => i)];
-    for (const valIdx of foldSets) {
-      const trainIdx = new Set(Array.from({ length: nTrain }, (_, i) => i).filter((i) => !valIdx.includes(i)));
+  if (btTrainRows.length && folds.length) {
+    for (const { training, validation: valIdx } of folds) {
+      const trainSet = new Set(training);
+      const valSet = new Set(valIdx);
       const btTr = [];
       const btVa = [];
       const iva = [];
       for (let i = 0; i < nTrain; i++) {
-        if (trainIdx.has(i)) btTr.push(btTrainRows[i]);
-        else {
+        if (trainSet.has(i)) btTr.push(btTrainRows[i]);
+        else if (valSet.has(i)) {
           btVa.push(btTrainRows[i]);
           iva.push(i);
         }
@@ -1673,7 +1493,8 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   }
 
   const weightStep = options.weightStep ?? ANN_CONFIG.weightStep ?? 0.05;
-  const weightsGrid = enumerateWeights(weightStep);
+  const weightsGrid = roles.weights.length ? enumerateWeights(weightStep) : [];
+  const weightingLabels = roles.weights.map((i) => labels[i]);
   const metrics = [];
   const gridTopLimit = Number.isFinite(ANN_CONFIG.gridTopN)
     ? Math.max(1, ANN_CONFIG.gridTopN)
@@ -1683,16 +1504,16 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     const wTree = toFiniteNumber(w.tree, 0);
     const wBt = toFiniteNumber(w.bt, 0);
     const wAnn = toFiniteNumber(w.ann, 0);
-    const blend = labels
+    const blend = roles.weights
       .map(
-        (_, i) =>
+        (i) =>
           wLog * safeProb(oofLogit[i]) +
           wTree * safeProb(oofTree[i]) +
           wBt * safeProb(btOOF[i]) +
           wAnn * safeProb(annOOF[i])
       )
       .map(safeProb);
-    const entry = { weights: w, loss: logLoss(labels, blend) ?? Infinity };
+    const entry = { weights: w, loss: logLoss(weightingLabels, blend) ?? Infinity };
     if (gridTopLimit !== Number.POSITIVE_INFINITY) {
       metrics.push(entry);
       metrics.sort((a, b) => a.loss - b.loss);
@@ -1712,10 +1533,11 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
   );
   const oofBlend = oofBlendRaw.map(safeProb);
   const calibration = await resolveCalibration({
-    probs: oofBlend,
-    labels,
+    probs: roles.calibration.map((i) => oofBlend[i]),
+    labels: roles.calibration.map((i) => labels[i]),
     season: resolvedSeason,
-    week: resolvedWeek
+    week: resolvedWeek,
+    allowPrior: false
   });
   const oofBlendCal = oofBlend.map((p) => safeProb(calibration.apply(p)));
 
@@ -1723,8 +1545,7 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     steps: FAST_MODE ? 1400 : 3500,
     lr: FAST_MODE ? 3e-3 : 4e-3,
     l2: 2e-4,
-    featureLength: FEATS_ENR.length,
-    init: warmStart ? { w: warmStart.w, b: warmStart.b } : undefined
+    featureLength: FEATS_ENR.length
   });
   const treeParams = chooseTreeParams(trainStd.length);
   const cartFull = new CART({ maxDepth: treeParams.depth, minNumSamples: treeParams.minSamples, gainFunction: "gini" });
@@ -1773,7 +1594,7 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     const probs = {
       logistic: safeProb(logitTest[i]),
       tree: safeProb(treeTest[i]),
-      bt: safeProb(btInfo.prob),
+      bt: safeProb(btInfo.base_prob ?? btInfo.prob),
       ann: safeProb(annTest[i])
     };
     const weightLogistic = toFiniteNumber(clampedWeights.logistic, 0);
@@ -1850,41 +1671,19 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
         leagueMeans
       ),
       top_drivers: drivers,
-      actual: btRow.label_win
+      actual: null
     });
   }
 
+  const evaluationLabels = roles.evaluation.map((i) => labels[i]);
+  const evaluate = (probabilities) => metricBlock(evaluationLabels, roles.evaluation.map((i) => probabilities[i]));
   const metricsSummary = {
-    logistic: {
-      logloss: logLoss(labels, oofLogit),
-      brier: brier(labels, oofLogit),
-      auc: aucRoc(labels, oofLogit),
-      accuracy: accuracy(labels, oofLogit)
-    },
-    tree: {
-      logloss: logLoss(labels, oofTree),
-      brier: brier(labels, oofTree),
-      auc: aucRoc(labels, oofTree),
-      accuracy: accuracy(labels, oofTree)
-    },
-    bt: {
-      logloss: logLoss(labels, btOOF),
-      brier: brier(labels, btOOF),
-      auc: aucRoc(labels, btOOF),
-      accuracy: accuracy(labels, btOOF)
-    },
-    ann: {
-      logloss: logLoss(labels, annOOF),
-      brier: brier(labels, annOOF),
-      auc: aucRoc(labels, annOOF),
-      accuracy: accuracy(labels, annOOF)
-    },
-    ensemble: {
-      logloss: logLoss(labels, oofBlendCal),
-      brier: brier(labels, oofBlendCal),
-      auc: aucRoc(labels, oofBlendCal),
-      accuracy: accuracy(labels, oofBlendCal)
-    }
+    logistic: evaluate(oofLogit),
+    tree: evaluate(oofTree),
+    bt: evaluate(btOOF),
+    ann: evaluate(annOOF),
+    ensemble_raw: evaluate(oofBlend),
+    ensemble: evaluate(oofBlendCal)
   };
 
   const diagnostics = {
@@ -1895,7 +1694,9 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     calibration_beta: calibration.meta?.beta ?? 0,
     calibration_meta: calibration.meta,
     calibration_hash: hashCalibrationMeta(calibration.meta),
-    calibration_bins: calibrationBins(labels, oofBlendCal),
+    calibration_bins: calibrationBins(evaluationLabels, roles.evaluation.map((i) => oofBlendCal[i])),
+    validation: { type: "forward_week_blocks", weight_rows: roles.weights.length,
+      calibration_rows: roles.calibration.length, evaluation_rows: roles.evaluation.length },
     n_train_rows: nTrain,
     weeks_seen: weeksSeen,
     training_weeks: [...new Set(trainRows.map((r) => r.week))].sort((a, b) => a - b)
@@ -2059,18 +1860,37 @@ export async function runTraining({ season, week, data = {}, options = {} } = {}
     btDebug,
     schedules,
     featureHash,
+    input_cutoff_at: new Date(observedBy).toISOString(),
     trainingMetadata
   };
 }
 
-export async function writeArtifacts(result) {
+export async function writeArtifacts(result, { publish = false, force = false } = {}) {
   const stamp = `${result.season}_W${String(result.week).padStart(2, "0")}`;
   await ensureArtifactsDir();
   validateArtifact("predictions", result.predictions);
-  await fsp.writeFile(
-    path.join(ART_DIR, `predictions_${stamp}.json`),
-    JSON.stringify(result.predictions, null, JSON_SPACE)
-  );
+  const forecastPath = path.join(ART_DIR, `predictions_${stamp}.json`);
+  const officialExists = existsSync(forecastPath);
+  if (officialExists || publish) {
+    const hash = crypto.createHash("sha256").update(JSON.stringify(result.modelSummary ?? null)).digest("hex");
+    const makeRows = () => !officialExists && result.modelSummary && buildFreezeRows({
+      season: result.season, week: result.week, rows: result.predictions,
+      schedules: result.schedules ?? [], cutoff: result.input_cutoff_at,
+      generatedAt: new Date().toISOString(), modelHash: hash
+    });
+    const eligible = makeRows();
+    if (eligible) await writeOnce(path.join(ART_DIR, "model_versions", `${hash}.json`), result.modelSummary);
+    // The immutable model is present even if a subsequent companion write fails.
+    const rows = eligible && makeRows();
+    if (!rows || !(await writeOnce(forecastPath, rows))) {
+      if (force || (!officialExists && result.predictions.length)) {
+        const candidate = await saveCandidate(ART_DIR, stamp, result, officialExists ? "frozen_week" : "not_pregame_or_incomplete");
+        console.log(`[train] Kept candidate separate from official forecasts: ${candidate}`);
+      }
+      if (officialExists || result.predictions.length) return { published: false };
+    }
+  }
+  // Batch backfills build model diagnostics but never publish an official weekly forecast.
   // 1) Build & write context pack
   const skipContext = process.env.TRAINER_SMOKE_TEST === "1";
   const context = Array.isArray(result.context)
@@ -2205,11 +2025,11 @@ export async function writeArtifacts(result) {
   }
 }
 
-export async function updateHistoricalArtifacts({ season, schedules }) {
+export async function updateHistoricalArtifacts({ season, schedules, evaluatedAt = Date.now() }) {
   await ensureArtifactsDir();
   if (!Array.isArray(schedules) || !schedules.length) return;
   const seasonGames = schedules.filter(
-    (game) => Number(game.season) === Number(season) && isRegularSeason(game.season_type)
+    (game) => Number(game.season) === Number(season) && isRegularSeason(game.season_type ?? game.game_type)
   );
   if (!seasonGames.length) return;
 
@@ -2217,14 +2037,12 @@ export async function updateHistoricalArtifacts({ season, schedules }) {
     (a, b) => a - b
   );
 
-  const aggregated = {
-    actual: [],
-    logistic: [],
-    decision_tree: [],
-    bt: [],
-    ann: [],
-    blended: []
-  };
+  const models = Object.keys(PROB_MODELS);
+  const emptySample = () => Object.fromEntries(models.map((key) => [key, { labels: [], probabilities: [] }]));
+  const aggregated = emptySample();
+  const evaluate = (samples) => Object.fromEntries(models.map((key) =>
+    [key, metricBlock(samples[key].labels, samples[key].probabilities)]
+  ));
   const weeklySummaries = [];
   const weekMetadata = [];
   let latestCompletedWeek = 0;
@@ -2265,107 +2083,48 @@ export async function updateHistoricalArtifacts({ season, schedules }) {
     };
     weekMetadata.push(metadataEntry);
 
-    const allComplete = games.every((g) => scheduleScores(g));
-    if (!allComplete) {
+    let preds = [];
+    let malformed = false;
+    if (metadataEntry.predictions.exists) {
+      try {
+        preds = JSON.parse(readFileSync(predictionPath, "utf8"));
+        if (!Array.isArray(preds)) { malformed = true; preds = []; }
+      } catch {
+        malformed = true;
+      }
+    }
+    const { outcomes, coverage } = gradeWeek({ season: Number(season), week, games, rows: preds, evaluatedAt });
+    metadataEntry.coverage = coverage;
+    if (coverage.settled_games !== coverage.scheduled_games) {
       metadataEntry.status = "awaiting_scores";
       continue;
     }
-    if (!metadataEntry.predictions.exists) {
-      metadataEntry.status = "missing_predictions";
-      continue;
-    }
-
-    let preds;
-    try {
-      preds = JSON.parse(readFileSync(predictionPath, "utf8"));
-    } catch (err) {
-      metadataEntry.status = "invalid_predictions";
-      continue;
-    }
-    if (!Array.isArray(preds) || !preds.length) {
-      metadataEntry.status = "invalid_predictions";
-      continue;
-    }
-
-    const actualMap = new Map();
-    for (const game of games) {
-      const home = normalizeTeamCode(game.home_team);
-      const away = normalizeTeamCode(game.away_team);
-      if (!home || !away) continue;
-      const scores = scheduleScores(game);
-      if (!scores) continue;
-      if (scores.hs === scores.as) continue;
-      const homeWin = scores.hs > scores.as ? 1 : 0;
-      actualMap.set(scheduleGameId(season, week, home, away), {
-        home_points: scores.hs,
-        away_points: scores.as,
-        home_win: homeWin
-      });
-    }
-
-    const outcomes = [];
-    const labels = [];
-    const probBuckets = {
-      logistic: [],
-      decision_tree: [],
-      bt: [],
-      ann: [],
-      blended: []
-    };
-
-    for (const pred of preds) {
-      const actual = actualMap.get(pred.game_id);
-      if (!actual) continue;
-      const probs = pred.probs || {};
-      const logistic = Number(probs.logistic ?? pred.forecast ?? 0.5);
-      const tree = Number(probs.tree ?? probs.decision_tree ?? pred.forecast ?? 0.5);
-      const bt = Number(probs.bt ?? pred.forecast ?? 0.5);
-      const ann = Number(probs.ann ?? pred.forecast ?? 0.5);
-      const blended = Number(probs.blended ?? pred.forecast ?? 0.5);
-      labels.push(actual.home_win);
-      probBuckets.logistic.push(logistic);
-      probBuckets.decision_tree.push(tree);
-      probBuckets.bt.push(bt);
-      probBuckets.ann.push(ann);
-      probBuckets.blended.push(blended);
-      outcomes.push({
-        game_id: pred.game_id,
-        home_team: pred.home_team,
-        away_team: pred.away_team,
-        season: pred.season ?? season,
-        week: pred.week ?? week,
-        actual,
-        predicted: {
-          logistic,
-          decision_tree: tree,
-          bt,
-          ann,
-          blended
-        }
-      });
-    }
-
     if (!outcomes.length) {
-      metadataEntry.status = "no_evaluable_games";
+      metadataEntry.status = malformed ? "invalid_predictions" : !preds.length ? "missing_predictions" : "no_verified_forecasts";
       continue;
     }
 
     validateArtifact("outcomes", outcomes);
     await fsp.writeFile(outcomesPath, JSON.stringify(outcomes, null, JSON_SPACE));
-
-    const perModel = {
-      logistic: metricBlock(labels, probBuckets.logistic),
-      decision_tree: metricBlock(labels, probBuckets.decision_tree),
-      bt: metricBlock(labels, probBuckets.bt),
-      ann: metricBlock(labels, probBuckets.ann),
-      blended: metricBlock(labels, probBuckets.blended)
-    };
+    const samples = emptySample();
+    for (const row of outcomes) {
+      for (const key of models) {
+        if (!Number.isFinite(row.predicted[key])) continue;
+        for (const target of [samples[key], aggregated[key]]) {
+          target.labels.push(row.actual.home_win);
+          target.probabilities.push(row.predicted[key]);
+        }
+      }
+    }
+    const perModel = evaluate(samples);
 
     const metricsPayload = {
       season,
       week,
       per_model: perModel,
-      calibration_bins: calibrationBins(labels, probBuckets.blended)
+      coverage,
+      forecast_protocol: "pregame-week-v1",
+      calibration_bins: calibrationBins(samples.blended.labels, samples.blended.probabilities)
     };
 
     validateArtifact("metrics", metricsPayload);
@@ -2373,37 +2132,27 @@ export async function updateHistoricalArtifacts({ season, schedules }) {
     weeklySummaries.push(metricsPayload);
     latestCompletedWeek = Math.max(latestCompletedWeek, week);
 
-    aggregated.actual.push(...labels);
-    aggregated.logistic.push(...probBuckets.logistic);
-    aggregated.decision_tree.push(...probBuckets.decision_tree);
-    aggregated.bt.push(...probBuckets.bt);
-    aggregated.ann.push(...probBuckets.ann);
-    aggregated.blended.push(...probBuckets.blended);
-
     metadataEntry.completed = true;
-    metadataEntry.status = "complete";
+    metadataEntry.status = coverage.evaluated === coverage.scheduled_games - coverage.ties ? "complete" : "partial";
     metadataEntry.outcomes.exists = true;
     metadataEntry.metrics.exists = true;
     metadataEntry.games_evaluated = outcomes.length;
   }
 
-  if (!latestCompletedWeek || !aggregated.actual.length) return;
-
-  const cumulative = {
-    logistic: metricBlock(aggregated.actual, aggregated.logistic),
-    decision_tree: metricBlock(aggregated.actual, aggregated.decision_tree),
-    bt: metricBlock(aggregated.actual, aggregated.bt),
-    ann: metricBlock(aggregated.actual, aggregated.ann),
-    blended: metricBlock(aggregated.actual, aggregated.blended)
-  };
+  // Coverage is useful even when all existing files are unverified archives.
+  await fsp.writeFile(path.join(ART_DIR, `coverage_${season}.json`),
+    JSON.stringify({ season, weeks: weekMetadata.map(({ week, status, coverage }) => ({ week, status, ...coverage })) }, null, JSON_SPACE));
+  if (!latestCompletedWeek || !aggregated.blended.labels.length) return;
+  const cumulative = evaluate(aggregated);
 
   const seasonMetrics = {
     season,
     week: 0,
     aggregation_scope: "season",
+    forecast_protocol: "pregame-week-v1",
     latest_completed_week: latestCompletedWeek,
     per_model: cumulative,
-    weeks: weeklySummaries.map((entry) => ({ week: entry.week, per_model: entry.per_model }))
+    weeks: weeklySummaries.map((entry) => ({ week: entry.week, coverage: entry.coverage, per_model: entry.per_model }))
   };
 
   validateArtifact("metrics", seasonMetrics);
@@ -2433,7 +2182,7 @@ export async function updateHistoricalArtifacts({ season, schedules }) {
     season,
     latest_completed_week: latestCompletedWeek,
     completed_weeks: weeklySummaries.length,
-    total_games: aggregated.actual.length,
+    total_games: aggregated.blended.labels.length,
     season_metrics: seasonMetrics,
     weekly_summaries: weeklySummaries,
     weekly_game_counts: weeklyGameCounts,
@@ -2623,21 +2372,6 @@ async function buildHistoricalTrainingSet({ minSeason = MIN_SEASON, maxSeason } 
         prevTeamWeekly: shared.prevTeamWeekly,
         injuries: shared.injuries
       });
-      let db = null;
-      try {
-        db = await getSeasonDB(season);
-      } catch (err) {
-        db = null;
-      }
-      if (db) {
-        for (const row of featureSeason) {
-          if (row.home === 1) {
-            attachAdvWeeklyDiff(db, row, row.week, row.team, row.opponent);
-          } else {
-            attachAdvWeeklyDiff(db, row, row.week, row.opponent, row.team);
-          }
-        }
-      }
       featureRows.push(...featureSeason);
       btRows.push(...btSeason);
       seasons.push(season);
@@ -2686,6 +2420,15 @@ async function runWeeklyWorkflow({ season, week }) {
     throw new Error("[train] Weekly workflow requires numeric season and week.");
   }
 
+  const observedBy = Date.now();
+  const force = shouldRewriteHistorical();
+  const hasFrozenFile = existsSync(artifactPath("predictions", season, week));
+  if (hasFrozenFile && !force) {
+    const schedules = await loadSchedules(season);
+    await updateHistoricalArtifacts({ season, schedules });
+    console.log(`[train] Preserved existing forecasts for ${season} W${week}.`);
+    return { season, week, schedules, skipped: true };
+  }
   const prevSeason = season - 1;
   const promoted = await promote({ prevSeason, nextSeason: season });
   if (week === 1 && !promoted) {
@@ -2719,10 +2462,6 @@ async function runWeeklyWorkflow({ season, week }) {
 
   const historicalMax = Math.max(MIN_SEASON, season - 1);
   const compactHistory = process.env.TRAINER_SMOKE_TEST === "1";
-  const historicalMin = compactHistory ? Math.max(MIN_SEASON, historicalMax) : MIN_SEASON;
-  const historical = await buildHistoricalTrainingSet({ minSeason: historicalMin, maxSeason: historicalMax });
-
-  const seasonData = await loadSeasonDataCached(season);
   if (compactHistory) {
     const trainingMetadata = {
       featureStats: {
@@ -2765,7 +2504,7 @@ async function runWeeklyWorkflow({ season, week }) {
         training_metadata: trainingMetadata
       },
       btDebug: [],
-      schedules: seasonData.schedules ?? [],
+      schedules: [],
       featureHash: `synthetic-${season}-${week}`,
       trainingMetadata
     };
@@ -2793,11 +2532,21 @@ async function runWeeklyWorkflow({ season, week }) {
     saveTrainingState(stateSynthetic);
     return syntheticResult;
   }
+  const seasonData = await loadSeasonDataCached(season);
+  const opener = weekKickoffs(seasonData.schedules, season).get(week);
+  if (!force && !(observedBy < opener)) {
+    await updateHistoricalArtifacts({ season, schedules: seasonData.schedules });
+    console.log(`[train] No official forecast for ${season} W${week}: kickoff passed or is missing.`);
+    return { season, week, schedules: seasonData.schedules, skipped: true };
+  }
+  const historical = await buildHistoricalTrainingSet({ minSeason: MIN_SEASON, maxSeason: historicalMax });
   const trainingResult = await runTraining({
     season,
     week,
     data: seasonData,
     options: {
+      observedBy,
+      force: force || !hasFrozenFile,
       historical: {
         featureRows: historical.featureRows,
         btRows: historical.btRows,
@@ -2811,6 +2560,7 @@ async function runWeeklyWorkflow({ season, week }) {
   }
 
   if (trainingResult.skipped) {
+    await updateHistoricalArtifacts({ season, schedules: seasonData.schedules });
     console.log(
       `[train] Training skipped for season ${season} week ${week}: model already exists with same feature hash.`
     );
@@ -2821,6 +2571,11 @@ async function runWeeklyWorkflow({ season, week }) {
     return trainingResult;
   }
 
+  if (hasFrozenFile) {
+    await writeArtifacts(trainingResult, { publish: true, force });
+    await updateHistoricalArtifacts({ season, schedules: seasonData.schedules });
+    return trainingResult;
+  }
   const statsRecord = await persistWeeklyFeatureStats({
     season,
     week,
@@ -2831,7 +2586,8 @@ async function runWeeklyWorkflow({ season, week }) {
     console.log(`[train] Feature stats persisted to ${statsRecord.path}`);
   }
 
-  await writeArtifacts(trainingResult);
+  await writeArtifacts(trainingResult, { publish: true, force });
+  await updateHistoricalArtifacts({ season, schedules: seasonData.schedules });
 
   let state = loadTrainingState();
   const bootstrapRecord = state?.bootstraps?.[BOOTSTRAP_KEYS.MODEL] ?? null;
@@ -3283,7 +3039,7 @@ async function main() {
       }
       const seasonWeeks = [...new Set(
         sharedData.schedules
-          .filter((game) => Number(game.season) === resolvedSeason && isRegularSeason(game.season_type))
+          .filter((game) => Number(game.season) === resolvedSeason && isRegularSeason(game.season_type ?? game.game_type))
           .map((game) => Number(game.week))
           .filter((wk) => Number.isFinite(wk) && wk >= 1)
       )].sort((a, b) => a - b);
@@ -3311,7 +3067,7 @@ async function main() {
         }
       }
 
-      const trainWeek = async (wk, { isTargetWeek }) => {
+      const trainWeek = async (wk) => {
         // Check for completion marker first - fastest path to skip
         if (!historicalOverride && weekStatusExists(resolvedSeason, wk)) {
           console.log(
@@ -3340,13 +3096,13 @@ async function main() {
             skipped: true
           };
         }
-        const result = await runTraining({ season: resolvedSeason, week: wk, data: sharedData });
+        const result = await runTraining({ season: resolvedSeason, week: wk, data: sharedData, options: { force: historicalOverride } });
         if (!allowHistoricalRewrite && hasArtifacts) {
           console.log(
             `[train] skipping artifact write for season ${resolvedSeason} week ${wk} (historical artifacts locked)`
           );
         } else if (!result?.skipped) {
-          await writeArtifacts(result);
+          await writeArtifacts(result, { force: historicalOverride });
         }
         if (result?.skipped) {
           console.log(`Skipped ensemble retrain for season ${resolvedSeason} week ${wk}`);
@@ -3362,8 +3118,7 @@ async function main() {
       for (const wk of seasonWeeks) {
         if (wk < startWeek) continue;
         if (wk > finalWeek) break;
-        const isTargetWeek = resolvedSeason === targetSeason && wk === finalWeek;
-        weekTasks.push(weekLimiter(() => trainWeek(wk, { isTargetWeek })));
+        weekTasks.push(weekLimiter(() => trainWeek(wk)));
       }
 
       let weekResults = [];

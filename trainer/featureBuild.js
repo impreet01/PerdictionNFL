@@ -8,6 +8,7 @@
 import { aggregatePBP } from "./featureBuild_pbp.js";
 import { aggregatePlayerUsage } from "./featureBuild_players.js";
 import { normalizeTeam } from "./teamNormalizer.js";
+import { availableBy, canonicalGameId, canonicalizeGameId, finalAvailability, finalScores, isRegularSeason, observationTime, releaseSettled, weekKickoffs } from "./pointInTime.js";
 
 export const FEATS = [
   "off_1st_down_s2d",
@@ -121,12 +122,6 @@ const USAGE_METRICS = [
   { key: "qb_aypa", weightKey: "qb_aypa_weight" },
   { key: "qb_sack_rate", weightKey: "qb_sack_rate_weight" }
 ];
-
-const isReg = (v) => {
-  if (v == null) return true;
-  const s = String(v).trim().toUpperCase();
-  return s === "" || s.startsWith("REG");
-};
 
 const num = (value, def = 0) => {
   const n = Number(value);
@@ -259,34 +254,34 @@ function buildTeamQBRHistory(rows = [], season) {
   return map;
 }
 
-function latestTeamQBR(map, team, week) {
+function latestTeamQBR(map, team, week, settledTeamWeeks) {
   const arr = map.get(team);
   if (!arr || !arr.length) return null;
   let val = null;
   for (const entry of arr) {
     if (Number.isFinite(week) && entry.week > week) break;
-    val = entry.qbr;
+    if (settledTeamWeeks.has(`${entry.week}:${team}`)) val = entry.qbr;
   }
-  return val ?? arr[arr.length - 1].qbr ?? null;
+  return val;
 }
 
-function updateMetricCollection(prevState = {}, configs = [], weekMetrics = {}) {
+function updateMetricCollection(prevState = {}, configs = [], weekMetrics = null) {
   const nextState = { ...prevState };
   const features = {};
   for (const cfg of configs) {
     const baseKey = cfg.key;
-    const value = Number(weekMetrics[baseKey] ?? 0) || 0;
-    const weight = Number(weekMetrics[cfg.weightKey] ?? 0) || 0;
+    const value = Number(weekMetrics?.[baseKey] ?? 0) || 0;
+    const weight = Number(weekMetrics?.[cfg.weightKey] ?? 0) || 0;
     const prev = prevState[baseKey] || { sum: 0, weight: 0, history: [], exp: null };
     const history = Array.isArray(prev.history) ? prev.history.slice() : [];
-    history.push({ value, weight });
+    if (weekMetrics != null) history.push({ value, weight });
     if (history.length > MAX_HISTORY) history.shift();
     const sum = prev.sum + (weight > 0 ? value * weight : 0);
     const weightSum = prev.weight + (weight > 0 ? weight : 0);
     let exp = prev.exp;
     if (weight > 0) {
       exp = exp == null ? value : DECAY_LAMBDA * exp + (1 - DECAY_LAMBDA) * value;
-    } else if (exp == null) {
+    } else if (exp == null && weekMetrics != null) {
       exp = value;
     }
     const s2d = weightSum > 0 ? sum / weightSum : weightedAverage(history);
@@ -299,13 +294,6 @@ function updateMetricCollection(prevState = {}, configs = [], weekMetrics = {}) 
     features[`${baseKey}_exp`] = Number.isFinite(exp) ? exp : 0;
   }
   return { state: nextState, features };
-}
-
-function finalScores(game) {
-  const hs = game.home_score ?? game.home_points ?? game.home_pts;
-  const as = game.away_score ?? game.away_points ?? game.away_pts;
-  if (!Number.isFinite(Number(hs)) || !Number.isFinite(Number(as))) return null;
-  return { hs: Number(hs), as: Number(as) };
 }
 
 function winLabel(game, isHome) {
@@ -347,18 +335,15 @@ function indexTeamGame(rows = [], season) {
   return idx;
 }
 
-function indexWeather(rows = [], season) {
+function indexWeather(rows = [], season, cutoffs, observedBy) {
   const idx = new Map();
   for (const row of rows) {
     if (Number(row.season) !== Number(season)) continue;
-    const wk = Number(row.week);
-    const home = normTeam(row.home_team ?? row.home);
-    const away = normTeam(row.away_team ?? row.away);
-    const key = row.game_key ?? (Number.isFinite(wk) && home && away
-      ? `${season}-W${String(wk).padStart(2, '0')}-${home}-${away}`
-      : null);
-    if (!key) continue;
-    idx.set(key, row);
+    const week = Number(row.week);
+    const key = canonicalGameId(season, week, row.home_team ?? row.home, row.away_team ?? row.away)
+      ?? canonicalizeGameId(row.game_key);
+    if (!key || !availableBy(row, Math.min(cutoffs.get(week) - 1, observedBy))) continue;
+    if (!idx.has(key) || observationTime(row) > observationTime(idx.get(key))) idx.set(key, row);
   }
   return idx;
 }
@@ -560,13 +545,14 @@ export function buildFeatures({
   prevTeamWeekly,
   pbp = [],
   playerWeekly = [],
-  weather = []
+  weather = [],
+  observedBy = Infinity
 }) {
   const seasonNum = Number(season);
   if (!Number.isFinite(seasonNum)) return [];
 
   const regSched = (schedules || []).filter(
-    (game) => Number(game.season) === seasonNum && isReg(game.season_type)
+    (game) => Number(game.season) === seasonNum && isRegularSeason(game.season_type ?? game.game_type)
   );
   if (!regSched.length) return [];
 
@@ -584,7 +570,8 @@ export function buildFeatures({
   const tgIdx = indexTeamGame(teamGame || [], seasonNum);
   const pbpIdx = aggregatePBP({ rows: pbp || [], season: seasonNum });
   const usageIdx = aggregatePlayerUsage({ rows: playerWeekly || [], season: seasonNum });
-  const weatherIdx = indexWeather(weather || [], seasonNum);
+  const cutoffs = weekKickoffs(regSched, seasonNum);
+  const weatherIdx = indexWeather(weather || [], seasonNum, cutoffs, observedBy);
 
   const lastDate = new Map();
   const elo = new Map();
@@ -597,27 +584,31 @@ export function buildFeatures({
   const pbpRoll = new Map();
   const usageRoll = new Map();
   const formRoll = new Map();
+  const settledTeamWeeks = new Set();
   const qbQbrHistory = buildTeamQBRHistory(playerWeekly || [], seasonNum);
   for (const team of teams) {
-    roll.set(team, new Map());
-    advRoll.set(team, new Map());
+    roll.set(team, {});
+    advRoll.set(team, zeroAdvanced());
     pbpRoll.set(team, {});
     usageRoll.set(team, {});
     ensureFormState(formRoll, team);
   }
 
   const out = [];
+  let settledUpdates = [];
 
   for (const week of weeks) {
     const games = regSched.filter((g) => Number(g.week) === week);
     if (!games.length) continue;
+    const opener = cutoffs.get(week);
+    settledUpdates = releaseSettled(settledUpdates, Math.min(observedBy, Number.isFinite(opener) ? opener - 1 : Infinity));
 
     for (const game of games) {
       const home = normTeam(game.home_team);
       const away = normTeam(game.away_team);
       if (!home || !away) continue;
 
-      const gameDate = dateOnly(game.game_date);
+      const gameDate = dateOnly(game.gameday ?? game.game_date);
 
       const hKey = `${seasonNum}-${week}-${home}`;
       const aKey = `${seasonNum}-${week}-${away}`;
@@ -643,34 +634,15 @@ export function buildFeatures({
       const hUsagePrev = usageRoll.get(home) || {};
       const aUsagePrev = usageRoll.get(away) || {};
 
-      const { state: hPbpState, features: hPbpFeats } = updateMetricCollection(
-        hPbpPrev,
-        PBP_METRICS,
-        hPbpWeek
-      );
-      const { state: aPbpState, features: aPbpFeats } = updateMetricCollection(
-        aPbpPrev,
-        PBP_METRICS,
-        aPbpWeek
-      );
-      pbpRoll.set(home, hPbpState);
-      pbpRoll.set(away, aPbpState);
-
-      const { state: hUsageState, features: hUsageFeats } = updateMetricCollection(
-        hUsagePrev,
-        USAGE_METRICS,
-        hUsageWeek
-      );
-      const { state: aUsageState, features: aUsageFeats } = updateMetricCollection(
-        aUsagePrev,
-        USAGE_METRICS,
-        aUsageWeek
-      );
-      usageRoll.set(home, hUsageState);
-      usageRoll.set(away, aUsageState);
-
-      const hPrev = roll.get(home).get(week - 1) || {};
-      const aPrev = roll.get(away).get(week - 1) || {};
+      const hPbpFeats = updateMetricCollection(hPbpPrev, PBP_METRICS).features;
+      const aPbpFeats = updateMetricCollection(aPbpPrev, PBP_METRICS).features;
+      const hUsageFeats = updateMetricCollection(hUsagePrev, USAGE_METRICS).features;
+      const aUsageFeats = updateMetricCollection(aUsagePrev, USAGE_METRICS).features;
+      // State survives bye weeks. Nothing from this game is included in its row.
+      const hPrev = roll.get(home);
+      const aPrev = roll.get(away);
+      const hAdvPrev = advRoll.get(home);
+      const aAdvPrev = advRoll.get(away);
 
       const updateRoll = (prev, sig) => ({
         off_1st_down_s2d: num(prev.off_1st_down_s2d) + num(sig.offFD),
@@ -687,32 +659,7 @@ export function buildFeatures({
         losses_s2d: num(prev.losses_s2d)
       });
 
-      const hS2D = updateRoll(hPrev, hSignals);
-      const aS2D = updateRoll(aPrev, aSignals);
-      roll.get(home).set(week, hS2D);
-      roll.get(away).set(week, aS2D);
-
-      const hAdvPrev = advRoll.get(home).get(week - 1) || zeroAdvanced();
-      const aAdvPrev = advRoll.get(away).get(week - 1) || zeroAdvanced();
-      const hAdvS2D = updateAdvanced(hAdvPrev, hAdvSignals);
-      const aAdvS2D = updateAdvanced(aAdvPrev, aAdvSignals);
-      advRoll.get(home).set(week, hAdvS2D);
-      advRoll.get(away).set(week, aAdvS2D);
-
       const scores = finalScores(game);
-      if (scores) {
-        const homeWin = scores.hs > scores.as ? 1 : 0;
-        const awayWin = 1 - homeWin;
-        hS2D.wins_s2d = num(hPrev.wins_s2d) + homeWin;
-        hS2D.losses_s2d = num(hPrev.losses_s2d) + (1 - homeWin);
-        aS2D.wins_s2d = num(aPrev.wins_s2d) + awayWin;
-        aS2D.losses_s2d = num(aPrev.losses_s2d) + (1 - awayWin);
-      } else {
-        hS2D.wins_s2d = num(hPrev.wins_s2d);
-        hS2D.losses_s2d = num(hPrev.losses_s2d);
-        aS2D.wins_s2d = num(aPrev.wins_s2d);
-        aS2D.losses_s2d = num(aPrev.losses_s2d);
-      }
 
       const homeRest = daysBetween(lastDate.get(home) || null, gameDate);
       const awayRest = daysBetween(lastDate.get(away) || null, gameDate);
@@ -739,7 +686,7 @@ export function buildFeatures({
         roofFlag(game.is_outdoor) ??
         (derivedRoof ? (derivedRoof.includes("outdoor") || derivedRoof.includes("open") ? 1 : 0) : 0);
 
-      const weatherKey = `${seasonNum}-W${String(week).padStart(2, "0")}-${home}-${away}`;
+      const weatherKey = canonicalGameId(seasonNum, week, home, away);
       const weatherEntry = weatherIdx.get(weatherKey);
       const weatherFeats = computeWeatherFeatures(weatherEntry, { roofDome: Boolean(roofDome) });
 
@@ -747,8 +694,8 @@ export function buildFeatures({
       const awayFormState = ensureFormState(formRoll, away);
       const homeRolling = snapshotRolling(homeFormState);
       const awayRolling = snapshotRolling(awayFormState);
-      const homeQbr = latestTeamQBR(qbQbrHistory, home, week - 1);
-      const awayQbr = latestTeamQBR(qbQbrHistory, away, week - 1);
+      const homeQbr = latestTeamQBR(qbQbrHistory, home, week - 1, settledTeamWeeks);
+      const awayQbr = latestTeamQBR(qbQbrHistory, away, week - 1, settledTeamWeeks);
 
       const mkRow = (team, opp, isHome, me, op, advMe, advOp, pbpMe, usageMe, rolling, qbrVal, weatherFeats = {}) => {
         const adv = advMe || zeroAdvanced();
@@ -810,6 +757,8 @@ export function buildFeatures({
           qb_sack_rate_3g: Number.isFinite(rolling?.qbSack3) ? rolling.qbSack3 : 0,
           qb_qbr: Number.isFinite(qbrVal) ? qbrVal : 0,
           win: winLabel(game, isHome),
+          result_available_ms: finalAvailability(game),
+          forecast_cutoff_ms: Number.isFinite(opener) ? opener : undefined,
           ...pbpMe,
           ...usageMe,
           ...weatherFeats,
@@ -822,10 +771,10 @@ export function buildFeatures({
         home,
         away,
         true,
-        hS2D,
-        aS2D,
-        hAdvS2D,
-        aAdvS2D,
+        hPrev,
+        aPrev,
+        hAdvPrev,
+        aAdvPrev,
         hPbpFeats,
         hUsageFeats,
         homeRolling,
@@ -836,10 +785,10 @@ export function buildFeatures({
         away,
         home,
         false,
-        aS2D,
-        hS2D,
-        aAdvS2D,
-        hAdvS2D,
+        aPrev,
+        hPrev,
+        aAdvPrev,
+        hAdvPrev,
         aPbpFeats,
         aUsageFeats,
         awayRolling,
@@ -850,22 +799,39 @@ export function buildFeatures({
       applySosAdjustments(awayRow, homeElo);
       out.push(homeRow, awayRow);
 
-      updateFormSnapshots(homeFormState, hSignals, hUsageWeek);
-      updateFormSnapshots(awayFormState, aSignals, aUsageWeek);
-
-      if (gameDate) {
-        lastDate.set(home, gameDate);
-        lastDate.set(away, gameDate);
-      }
-
-      if (scores) {
-        const K = 2.5;
-        const expectedHome = 1 / (1 + Math.pow(10, -(homeElo - awayElo) / 400));
-        const outcomeHome = scores.hs > scores.as ? 1 : 0;
-        const delta = K * (outcomeHome - expectedHome);
-        elo.set(home, homeElo + delta);
-        elo.set(away, awayElo - delta);
-      }
+      if (scores) settledUpdates.push({ at: finalAvailability(game), apply() {
+        const outcome = scores.hs === scores.as ? 0.5 : Number(scores.hs > scores.as);
+        const hSettled = updateRoll(roll.get(home), hSignals);
+        const aSettled = updateRoll(roll.get(away), aSignals);
+        if (outcome !== 0.5) {
+          hSettled.wins_s2d += outcome;
+          hSettled.losses_s2d += 1 - outcome;
+          aSettled.wins_s2d += 1 - outcome;
+          aSettled.losses_s2d += outcome;
+        }
+        roll.set(home, hSettled);
+        roll.set(away, aSettled);
+        advRoll.set(home, updateAdvanced(advRoll.get(home), hAdvSignals));
+        advRoll.set(away, updateAdvanced(advRoll.get(away), aAdvSignals));
+        if (pbpIdx.has(hKey)) pbpRoll.set(home, updateMetricCollection(pbpRoll.get(home), PBP_METRICS, hPbpWeek).state);
+        if (pbpIdx.has(aKey)) pbpRoll.set(away, updateMetricCollection(pbpRoll.get(away), PBP_METRICS, aPbpWeek).state);
+        if (usageIdx.has(hKey)) usageRoll.set(home, updateMetricCollection(usageRoll.get(home), USAGE_METRICS, hUsageWeek).state);
+        if (usageIdx.has(aKey)) usageRoll.set(away, updateMetricCollection(usageRoll.get(away), USAGE_METRICS, aUsageWeek).state);
+        updateFormSnapshots(homeFormState, hSignals, hUsageWeek);
+        updateFormSnapshots(awayFormState, aSignals, aUsageWeek);
+        if (gameDate) {
+          if (gameDate > (lastDate.get(home) ?? "")) lastDate.set(home, gameDate);
+          if (gameDate > (lastDate.get(away) ?? "")) lastDate.set(away, gameDate);
+        }
+        settledTeamWeeks.add(`${week}:${home}`);
+        settledTeamWeeks.add(`${week}:${away}`);
+        const homeAtEnd = elo.get(home);
+        const awayAtEnd = elo.get(away);
+        const expectedHome = 1 / (1 + Math.pow(10, -(homeAtEnd - awayAtEnd) / 400));
+        const delta = 2.5 * (outcome - expectedHome);
+        elo.set(home, homeAtEnd + delta);
+        elo.set(away, awayAtEnd - delta);
+      } });
     }
   }
 

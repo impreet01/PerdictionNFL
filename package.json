@@ -14,10 +14,13 @@
     "validate:artifacts": "node scripts/validateArtifacts.js",
     "bootstrap:state": "node scripts/bootstrapTrainingState.js",
     "train:workflow": "node scripts/runTrainingWorkflow.js",
-    "test": "node trainer/tests/model_ann.test.js && node trainer/tests/bootstrapResolver.test.js && node trainer/tests/weatherContext.test.js && node trainer/tests/smoke.js && node trainer/tests/coldStart.test.js && node trainer/tests/promotion.test.js && node trainer/tests/fetch404Resilience.test.js && node trainer/tests/statusMarkersOnSkip.test.js && node trainer/tests/strictBatch.test.js && npm run test:point-in-time",
-    "test:core": "node trainer/tests/model_ann.test.js && node trainer/tests/bootstrapResolver.test.js && node trainer/tests/weatherContext.test.js && node trainer/tests/smoke.js && node trainer/tests/coldStart.test.js && node trainer/tests/promotion.test.js && node trainer/tests/fetch404Resilience.test.js && node trainer/tests/statusMarkersOnSkip.test.js && npm run test:point-in-time",
+    "test": "node trainer/tests/model_ann.test.js && node trainer/tests/bootstrapResolver.test.js && node trainer/tests/weatherContext.test.js && node trainer/tests/smoke.js && node trainer/tests/coldStart.test.js && node trainer/tests/promotion.test.js && node trainer/tests/fetch404Resilience.test.js && node trainer/tests/statusMarkersOnSkip.test.js && node trainer/tests/strictBatch.test.js && npm run test:point-in-time && npm run test:locked-baseline",
+    "test:core": "node trainer/tests/model_ann.test.js && node trainer/tests/bootstrapResolver.test.js && node trainer/tests/weatherContext.test.js && node trainer/tests/smoke.js && node trainer/tests/coldStart.test.js && node trainer/tests/promotion.test.js && node trainer/tests/fetch404Resilience.test.js && node trainer/tests/statusMarkersOnSkip.test.js && npm run test:point-in-time && npm run test:locked-baseline",
     "test:strictBatch": "node trainer/tests/strictBatch.test.js",
-    "test:point-in-time": "node --test trainer/tests/pointInTime.test.js"
+    "test:point-in-time": "node --test trainer/tests/pointInTime.test.js",
+    "test:locked-baseline": "node --test trainer/tests/lockedBaseline.test.js",
+    "baseline:train": "node scripts/lockedBaseline.js train",
+    "baseline:replay": "node scripts/lockedBaseline.js replay"
   },
   "dependencies": {
     "axios": "^1.7.7",

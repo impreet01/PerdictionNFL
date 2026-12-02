@@ -5,6 +5,7 @@ const TEAM_ALIASES = new Map([
   ["STL", "LAR"],
   ["SD", "LAC"],
   ["OAK", "LV"],
+  ["ARZ", "ARI"],
   ["JAX", "JAC"],
   ["LA", "LAR"],
   ["ST", "LAR"],

@@ -1,0 +1,1426 @@
+[
+  {
+    "game_id": "2026-W15-LAC-SF",
+    "home_team": "LAC",
+    "away_team": "SF",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.185,
+    "probs": {
+      "logistic": 0.168,
+      "tree": 0.366,
+      "bt": 0.349,
+      "ann": 0.213,
+      "blended": 0.185
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.227,
+      "post": 0.185
+    },
+    "ci": {
+      "bt90": [
+        0.475,
+        0.639
+      ]
+    },
+    "natural_language": "LAC vs SF: logistic 16.827%, tree 36.554%, BT 34.917%, ANN 21.344%, blended 18.502%. Key differentials: Turnovers edge +707.92 (favorable); Total yards deficit 84.00 (needs attention); Penalty yards deficit 2.15 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.7464345416441882,
+        "source": "logit"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.2559283569241904,
+        "source": "logit"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.2085098316466687,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LL",
+        "direction": "negative",
+        "magnitude": 0.13445945945945947,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.6598859797798785,
+        "source": "bt"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.275375831002558,
+        "source": "bt"
+      },
+      {
+        "feature": "losses_s2d",
+        "direction": "positive",
+        "magnitude": 0.0028496319535836834,
+        "source": "ann"
+      },
+      {
+        "feature": "QB sack rate (exp)",
+        "direction": "positive",
+        "magnitude": 0.0024744763719925884,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-18T01:15:00.000Z",
+    "prediction_id": "d5432c5c652d332b0c5f126b755b0ffdcffe0ec587c83033ce4ca6a64fae552e"
+  },
+  {
+    "game_id": "2026-W15-PHI-SEA",
+    "home_team": "PHI",
+    "away_team": "SEA",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.274,
+    "probs": {
+      "logistic": 0.245,
+      "tree": 0.366,
+      "bt": 0.453,
+      "ann": 0.224,
+      "blended": 0.274
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.305,
+      "post": 0.274
+    },
+    "ci": {
+      "bt90": [
+        0.642,
+        0.785
+      ]
+    },
+    "natural_language": "PHI vs SEA: logistic 24.491%, tree 36.554%, BT 45.33%, ANN 22.436%, blended 27.409%. Key differentials: Turnovers deficit 106.92 (needs attention); Total yards deficit 67.00 (needs attention); Penalty yards deficit 13.31 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.30111491820783104,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.29733128776130463,
+        "source": "logit"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.20540881694245244,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LL",
+        "direction": "negative",
+        "magnitude": 0.13445945945945947,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.5252383847342564,
+        "source": "bt"
+      },
+      {
+        "feature": "penalty yards differential",
+        "direction": "positive",
+        "magnitude": 0.07756296545167729,
+        "source": "bt"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.007137975398959104,
+        "source": "ann"
+      },
+      {
+        "feature": "off_yds_for_3g",
+        "direction": "negative",
+        "magnitude": 0.0069186089468574975,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-19T22:00:00.000Z",
+    "prediction_id": "cae60d7e4901552a0dba62b5bdf783f7aa01bd9f728370d6e9a4ec54270119e1"
+  },
+  {
+    "game_id": "2026-W15-BUF-CHI",
+    "home_team": "BUF",
+    "away_team": "CHI",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.646,
+    "probs": {
+      "logistic": 0.629,
+      "tree": 0.527,
+      "bt": 0.545,
+      "ann": 0.644,
+      "blended": 0.646
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.605,
+      "post": 0.646
+    },
+    "ci": {
+      "bt90": [
+        0.326,
+        0.547
+      ]
+    },
+    "natural_language": "BUF vs CHI: logistic 62.919%, tree 52.671%, BT 54.492%, ANN 64.363%, blended 64.633%. Key differentials: Turnovers edge +144.62 (favorable); Penalty yards edge +6.00 (needs attention); Total yards deficit 3.54 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "elo_pre",
+        "direction": "positive",
+        "magnitude": 0.1059058802700468,
+        "source": "logit"
+      },
+      {
+        "feature": "wins_s2d",
+        "direction": "positive",
+        "magnitude": 0.07179945041818374,
+        "source": "logit"
+      },
+      {
+        "feature": "offensive EPA/play (5wk)",
+        "direction": "positive",
+        "magnitude": 0.052401336924225335,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.05571004516891276,
+        "source": "bt"
+      },
+      {
+        "feature": "penalty yards differential",
+        "direction": "negative",
+        "magnitude": 0.034133775801638094,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.06895349001351139,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.0412480709577057,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T01:20:00.000Z",
+    "prediction_id": "0020af20f276ddabfe8c78ba87e46d300e2740854e11ef2424935590ec0f9f69"
+  },
+  {
+    "game_id": "2026-W15-CAR-CIN",
+    "home_team": "CAR",
+    "away_team": "CIN",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.607,
+    "probs": {
+      "logistic": 0.567,
+      "tree": 0.527,
+      "bt": 0.593,
+      "ann": 0.548,
+      "blended": 0.607
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.573,
+      "post": 0.607
+    },
+    "ci": {
+      "bt90": [
+        0.182,
+        0.259
+      ]
+    },
+    "natural_language": "CAR vs CIN: logistic 56.725%, tree 52.671%, BT 59.254%, ANN 54.756%, blended 60.671%. Key differentials: Penalty yards edge +15.38 (needs attention); Turnovers deficit 15.38 (needs attention); Total yards edge +14.31 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.14471283439852542,
+        "source": "logit"
+      },
+      {
+        "feature": "offensive EPA/play (3wk)",
+        "direction": "positive",
+        "magnitude": 0.07861305037682022,
+        "source": "logit"
+      },
+      {
+        "feature": "offensive EPA/play (5wk)",
+        "direction": "positive",
+        "magnitude": 0.06629047679686886,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "positive",
+        "magnitude": 0.11875486396810818,
+        "source": "bt"
+      },
+      {
+        "feature": "penalty yards differential",
+        "direction": "negative",
+        "magnitude": 0.08842462214787104,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.09433599241343311,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.05107341808431887,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "6289273e21b531e2ffcc02e967e3421fbe447c49fade16e949dec0c533bc33a7"
+  },
+  {
+    "game_id": "2026-W15-GB-MIA",
+    "home_team": "GB",
+    "away_team": "MIA",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.739,
+    "probs": {
+      "logistic": 0.703,
+      "tree": 0.808,
+      "bt": 0.624,
+      "ann": 0.753,
+      "blended": 0.739
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.684,
+      "post": 0.739
+    },
+    "ci": {
+      "bt90": [
+        0.579,
+        0.658
+      ]
+    },
+    "natural_language": "GB vs MIA: logistic 70.278%, tree 80.824%, BT 62.439%, ANN 75.293%, blended 73.868%. Key differentials: Turnovers edge +86.00 (favorable); Total yards edge +61.00 (favorable); Penalty yards edge +11.00 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.45282399353476793,
+        "source": "logit"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.19015436897732207,
+        "source": "logit"
+      },
+      {
+        "feature": "def_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.05469596621758426,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RR",
+        "direction": "positive",
+        "magnitude": 0.30823529411764705,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "positive",
+        "magnitude": 0.48857880149160404,
+        "source": "bt"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "negative",
+        "magnitude": 0.16128413171593348,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.018253227542017445,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.015242222082901198,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "0808fb09d7d91626ec9ced1364095539c166e7fe31cb3efe3d40038a9ff3ece5"
+  },
+  {
+    "game_id": "2026-W15-HOU-JAC",
+    "home_team": "HOU",
+    "away_team": "JAC",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.488,
+    "probs": {
+      "logistic": 0.452,
+      "tree": 0.366,
+      "bt": 0.588,
+      "ann": 0.303,
+      "blended": 0.488
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.478,
+      "post": 0.488
+    },
+    "ci": {
+      "bt90": [
+        0.526,
+        0.77
+      ]
+    },
+    "natural_language": "HOU vs JAC: logistic 45.219%, tree 36.554%, BT 58.766%, ANN 30.268%, blended 48.784%. Key differentials: Turnovers deficit 393.00 (needs attention); Total yards edge +2.31 (favorable); Penalty yards edge +1.31 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.29466697294388416,
+        "source": "logit"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.0906537490684919,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.06603952036143863,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LL",
+        "direction": "negative",
+        "magnitude": 0.13445945945945947,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "positive",
+        "magnitude": 0.15393684506614763,
+        "source": "bt"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "negative",
+        "magnitude": 0.0749677874072884,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.056448892313155925,
+        "source": "ann"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.03280079098413815,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "5959ffcf52202ee2b4386573d8fc5496d403b9394e71f97cbeff37e18cd72c6b"
+  },
+  {
+    "game_id": "2026-W15-NYG-CLE",
+    "home_team": "NYG",
+    "away_team": "CLE",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.466,
+    "probs": {
+      "logistic": 0.466,
+      "tree": 0.527,
+      "bt": 0.487,
+      "ann": 0.35,
+      "blended": 0.466
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.461,
+      "post": 0.466
+    },
+    "ci": {
+      "bt90": [
+        0.414,
+        0.765
+      ]
+    },
+    "natural_language": "NYG vs CLE: logistic 46.579%, tree 52.671%, BT 48.737%, ANN 35.028%, blended 46.615%. Key differentials: Turnovers edge +620.69 (favorable); Total yards deficit 7.92 (needs attention); Penalty yards edge +2.92 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.07459865275641721,
+        "source": "logit"
+      },
+      {
+        "feature": "net_yds_3g",
+        "direction": "negative",
+        "magnitude": 0.0361368537598998,
+        "source": "logit"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.034731266224585285,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.24135958067682348,
+        "source": "bt"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.05732276032232111,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.09353519913276694,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.050120786998776395,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "3378145d353d41de8c287f5300a001545ce4f9fcbafdadaa49235fe0bc095b3d"
+  },
+  {
+    "game_id": "2026-W15-PIT-BAL",
+    "home_team": "PIT",
+    "away_team": "BAL",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.633,
+    "probs": {
+      "logistic": 0.627,
+      "tree": 0.808,
+      "bt": 0.502,
+      "ann": 0.675,
+      "blended": 0.633
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.595,
+      "post": 0.633
+    },
+    "ci": {
+      "bt90": [
+        0.571,
+        0.644
+      ]
+    },
+    "natural_language": "PIT vs BAL: logistic 62.746%, tree 80.824%, BT 50.182%, ANN 67.528%, blended 63.324%. Key differentials: Total yards deficit 31.15 (needs attention); Turnovers deficit 18.54 (needs attention); Penalty yards deficit 3.62 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.3101798984330057,
+        "source": "logit"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.10656503249207594,
+        "source": "logit"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.09592458644164653,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RR",
+        "direction": "positive",
+        "magnitude": 0.30823529411764705,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.24132083138013943,
+        "source": "bt"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "negative",
+        "magnitude": 0.03939497242363682,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.06753109586903029,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.03870725497547215,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "f57a87a4258c686e6f10f09339932dc1fafd6db3d8194029cacfa131d32d1f4c"
+  },
+  {
+    "game_id": "2026-W15-TB-NO",
+    "home_team": "TB",
+    "away_team": "NO",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.679,
+    "probs": {
+      "logistic": 0.639,
+      "tree": 0.647,
+      "bt": 0.597,
+      "ann": 0.703,
+      "blended": 0.679
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.633,
+      "post": 0.679
+    },
+    "ci": {
+      "bt90": [
+        0.286,
+        0.351
+      ]
+    },
+    "natural_language": "TB vs NO: logistic 63.885%, tree 64.668%, BT 59.744%, ANN 70.294%, blended 67.919%. Key differentials: Turnovers deficit 8.54 (needs attention); Penalty yards edge +6.54 (needs attention); Total yards edge +1.08 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.15544159405918334,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.1322069991505952,
+        "source": "logit"
+      },
+      {
+        "feature": "def_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.08849451745692268,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RL",
+        "direction": "positive",
+        "magnitude": 0.14667988107036667,
+        "source": "tree"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "positive",
+        "magnitude": 0.15546817243220037,
+        "source": "bt"
+      },
+      {
+        "feature": "penalty yards differential",
+        "direction": "negative",
+        "magnitude": 0.03724882436248754,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.05465801560028341,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.029482454354745266,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "82e6cbb8add3fa336be96f6e99da98d88a28d88c014fa6def8bb2f8390145d16"
+  },
+  {
+    "game_id": "2026-W15-TEN-IND",
+    "home_team": "TEN",
+    "away_team": "IND",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.525,
+    "probs": {
+      "logistic": 0.466,
+      "tree": 0.527,
+      "bt": 0.618,
+      "ann": 0.42,
+      "blended": 0.525
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.507,
+      "post": 0.525
+    },
+    "ci": {
+      "bt90": [
+        0.427,
+        0.709
+      ]
+    },
+    "natural_language": "TEN vs IND: logistic 46.602%, tree 52.671%, BT 61.826%, ANN 41.976%, blended 52.467%. Key differentials: Turnovers deficit 630.08 (needs attention); Total yards edge +7.92 (favorable); Penalty yards edge +1.62 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.15197050978301524,
+        "source": "logit"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.1417486963952711,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.11316540855084005,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "positive",
+        "magnitude": 0.2463866541524913,
+        "source": "bt"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "negative",
+        "magnitude": 0.0822478275217084,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.07915141641560475,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.042642767776502444,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "40d398f402222de384a727232c98a30c730dd715dfc6693662b48cad8d0971fc"
+  },
+  {
+    "game_id": "2026-W15-WAS-ATL",
+    "home_team": "WAS",
+    "away_team": "ATL",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.736,
+    "probs": {
+      "logistic": 0.667,
+      "tree": 0.808,
+      "bt": 0.694,
+      "ann": 0.735,
+      "blended": 0.736
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.682,
+      "post": 0.736
+    },
+    "ci": {
+      "bt90": [
+        0.55,
+        0.56
+      ]
+    },
+    "natural_language": "WAS vs ATL: logistic 66.671%, tree 80.824%, BT 69.438%, ANN 73.481%, blended 73.591%. Key differentials: Turnovers deficit 1083.92 (needs attention); Penalty yards deficit 10.08 (favorable); Total yards edge +9.00 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.2681042783624456,
+        "source": "logit"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.228038000253279,
+        "source": "logit"
+      },
+      {
+        "feature": "def_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.040918951775021944,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RR",
+        "direction": "positive",
+        "magnitude": 0.30823529411764705,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "positive",
+        "magnitude": 0.42336714526521935,
+        "source": "bt"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "positive",
+        "magnitude": 0.07671556958734825,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.035099370182083936,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.025481994159083147,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T18:00:00.000Z",
+    "prediction_id": "a26cf5e1d449368f7efbb589bbe095d10219a5537671a4c0e6d00973d7ead97b"
+  },
+  {
+    "game_id": "2026-W15-ARI-NYJ",
+    "home_team": "ARI",
+    "away_team": "NYJ",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.399,
+    "probs": {
+      "logistic": 0.396,
+      "tree": 0.527,
+      "bt": 0.465,
+      "ann": 0.298,
+      "blended": 0.399
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.407,
+      "post": 0.399
+    },
+    "ci": {
+      "bt90": [
+        0.684,
+        0.856
+      ]
+    },
+    "natural_language": "ARI vs NYJ: logistic 39.639%, tree 52.671%, BT 46.513%, ANN 29.845%, blended 39.874%. Key differentials: Turnovers edge +768.38 (favorable); Total yards deficit 15.23 (needs attention); Penalty yards deficit 2.69 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.12052167587576451,
+        "source": "logit"
+      },
+      {
+        "feature": "rest advantage",
+        "direction": "positive",
+        "magnitude": 0.0929951815986756,
+        "source": "logit"
+      },
+      {
+        "feature": "offensive EPA/play (5wk)",
+        "direction": "negative",
+        "magnitude": 0.07585457545728497,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.29895323202198243,
+        "source": "bt"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.11520294823785966,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.02826383885415082,
+        "source": "ann"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.018220645846704103,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T21:05:00.000Z",
+    "prediction_id": "30583a753e7c47a02e936d3293d4773e762665f3dde2818875c606efd7de0344"
+  },
+  {
+    "game_id": "2026-W15-LAR-DAL",
+    "home_team": "LAR",
+    "away_team": "DAL",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.647,
+    "probs": {
+      "logistic": 0.618,
+      "tree": 0.647,
+      "bt": 0.58,
+      "ann": 0.609,
+      "blended": 0.647
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.606,
+      "post": 0.647
+    },
+    "ci": {
+      "bt90": [
+        0.236,
+        0.429
+      ]
+    },
+    "natural_language": "LAR vs DAL: logistic 61.821%, tree 64.668%, BT 57.99%, ANN 60.853%, blended 64.68%. Key differentials: Turnovers edge +323.69 (favorable); Penalty yards deficit 17.85 (favorable); Total yards edge +0.46 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.2410901934698717,
+        "source": "logit"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.15917262608106297,
+        "source": "logit"
+      },
+      {
+        "feature": "rest advantage",
+        "direction": "negative",
+        "magnitude": 0.07867560221256989,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RL",
+        "direction": "positive",
+        "magnitude": 0.14667988107036667,
+        "source": "tree"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.12554234742491793,
+        "source": "bt"
+      },
+      {
+        "feature": "penalty yards differential",
+        "direction": "positive",
+        "magnitude": 0.10381837475026541,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.07158349614689281,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.039089530238518654,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T21:25:00.000Z",
+    "prediction_id": "a2021b3723022a884b936656d6dadf88cde81e143279d45e22cc93e3418b1d0e"
+  },
+  {
+    "game_id": "2026-W15-LV-DEN",
+    "home_team": "LV",
+    "away_team": "DEN",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.419,
+    "probs": {
+      "logistic": 0.357,
+      "tree": 0.366,
+      "bt": 0.614,
+      "ann": 0.249,
+      "blended": 0.419
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.423,
+      "post": 0.419
+    },
+    "ci": {
+      "bt90": [
+        0.142,
+        0.289
+      ]
+    },
+    "natural_language": "LV vs DEN: logistic 35.749%, tree 36.554%, BT 61.355%, ANN 24.9%, blended 41.914%. Key differentials: Turnovers edge +71.38 (favorable); Total yards edge +32.08 (favorable); Penalty yards deficit 8.00 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "elo_diff",
+        "direction": "negative",
+        "magnitude": 0.37262330643788144,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.10211932527740829,
+        "source": "logit"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.09871651036740103,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LL",
+        "direction": "negative",
+        "magnitude": 0.13445945945945947,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "positive",
+        "magnitude": 0.25949511037326073,
+        "source": "bt"
+      },
+      {
+        "feature": "r-ratio differential",
+        "direction": "negative",
+        "magnitude": 0.07552295303100491,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.024052791302182002,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.01380505744879404,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-20T21:25:00.000Z",
+    "prediction_id": "cb848b1208ad42411823e1e73f0e80e092571e1fb4e010d66d06249158985a6e"
+  },
+  {
+    "game_id": "2026-W15-MIN-DET",
+    "home_team": "MIN",
+    "away_team": "DET",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.498,
+    "probs": {
+      "logistic": 0.553,
+      "tree": 0.527,
+      "bt": 0.352,
+      "ann": 0.483,
+      "blended": 0.498
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.486,
+      "post": 0.498
+    },
+    "ci": {
+      "bt90": [
+        0.707,
+        0.755
+      ]
+    },
+    "natural_language": "MIN vs DET: logistic 55.272%, tree 52.671%, BT 35.207%, ANN 48.276%, blended 49.751%. Key differentials: Turnovers edge +470.00 (favorable); Total yards deficit 96.69 (needs attention); Penalty yards deficit 16.00 (favorable).",
+    "top_drivers": [
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.2956692980533961,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.13324742704544512,
+        "source": "logit"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.11930238516331947,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf LR",
+        "direction": "positive",
+        "magnitude": 0.02670675627874075,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "negative",
+        "magnitude": 0.7604147272121302,
+        "source": "bt"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "negative",
+        "magnitude": 0.18259605828871595,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.09100140522584994,
+        "source": "ann"
+      },
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "negative",
+        "magnitude": 0.044226982248146605,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-21T01:20:00.000Z",
+    "prediction_id": "6595b55ef2fbbd7185dca194603a769d9a21a5ce418eb93a6e395cc8fb0442c4"
+  },
+  {
+    "game_id": "2026-W15-KC-NE",
+    "home_team": "KC",
+    "away_team": "NE",
+    "season": 2026,
+    "week": 15,
+    "forecast": 0.764,
+    "probs": {
+      "logistic": 0.719,
+      "tree": 0.647,
+      "bt": 0.663,
+      "ann": 0.768,
+      "blended": 0.764
+    },
+    "blend_weights": {
+      "logistic": 0.6,
+      "tree": 0,
+      "bt": 0.3,
+      "ann": 0.1
+    },
+    "calibration": {
+      "pre": 0.707,
+      "post": 0.764
+    },
+    "ci": {
+      "bt90": [
+        0.677,
+        0.751
+      ]
+    },
+    "natural_language": "KC vs NE: logistic 71.881%, tree 64.668%, BT 66.272%, ANN 76.796%, blended 76.387%. Key differentials: Turnovers deficit 549.23 (needs attention); Total yards edge +34.38 (favorable); Penalty yards edge +11.54 (needs attention).",
+    "top_drivers": [
+      {
+        "feature": "off_turnovers_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.18131681118591736,
+        "source": "logit"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.15043135438909466,
+        "source": "logit"
+      },
+      {
+        "feature": "def_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.12516188091061495,
+        "source": "logit"
+      },
+      {
+        "feature": "CART leaf RL",
+        "direction": "positive",
+        "magnitude": 0.14667988107036667,
+        "source": "tree"
+      },
+      {
+        "feature": "total yards differential",
+        "direction": "positive",
+        "magnitude": 0.277773064451852,
+        "source": "bt"
+      },
+      {
+        "feature": "turnover differential",
+        "direction": "positive",
+        "magnitude": 0.2148601293796986,
+        "source": "bt"
+      },
+      {
+        "feature": "elo_diff",
+        "direction": "positive",
+        "magnitude": 0.022702617339600866,
+        "source": "ann"
+      },
+      {
+        "feature": "off_total_yds_s2d_minus_opp",
+        "direction": "positive",
+        "magnitude": 0.011411965843924543,
+        "source": "ann"
+      }
+    ],
+    "actual": null,
+    "forecast_protocol": "pregame-week-v1",
+    "model_hash": "c71987d930b123ac51f91e9a4cf5f417e4bc75745dd4880e84f00aabd4c76370",
+    "input_cutoff_at": "2026-12-15T07:25:14.760Z",
+    "generated_at": "2026-12-15T07:46:14.149Z",
+    "kickoff_at": "2026-12-22T01:15:00.000Z",
+    "prediction_id": "3e392700be064ac54a86834b155751f2f7c24ea52f3b467a3a330ff25cd84ac9"
+  }
+]
